@@ -20,7 +20,7 @@ if has('eval')
   " end
 
   if has('nvim')
-    lua vim.keymap.set('n', '<leader>a', ':A<CR>', { desc = 'Switch to alternate file (.c/.h)' })
+    lua vim.keymap.set('n', '<leader>a', '<Cmd>A<CR>', { desc = 'Switch to alternate file (.c/.h)' })
   else
     nnoremap <leader>a :A<CR>
   end

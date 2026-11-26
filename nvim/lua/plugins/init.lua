@@ -109,6 +109,7 @@ return {
   {
     "nvim-telescope/telescope.nvim",
     dev = true,
+    cond = vim.fn.has("nvim-0.11") == 1,
     cmd = "Telescope",
     dependencies = { "nvim-lua/plenary.nvim" },
     -- Use telescope's dropdown for vim.ui.select() (numbered list picker, :LspInstall, ...)
@@ -193,13 +194,9 @@ return {
     },
   },
 
-  -- Completion with blink.cmp (0.10+), instead of nvim's built-in LSP
-  -- completion (lsp.lua): a menu as you type with the server's items, file
-  -- paths, snippets and words from open buffers, docs next to it. Also on the
-  -- : line (Tab).
-  -- Keys: Ctrl+Space opens the menu, Ctrl+N/P or Up/Down select, Ctrl+Y
-  -- accepts, Ctrl+E closes, PageUp/PageDown move a page, Ctrl+B/F scroll the
-  -- docs.
+  -- Completion with blink.cmp (0.10+), instead of nvim's built-in LSP.
+  -- Keys: Ctrl+Space open menu, Ctrl+N/P or arrows select, Ctrl+Y accept,
+  -- Ctrl+E close, Ctrl+B/F scroll docs. Ctrl+K show/hide signature.
   {
     "saghen/blink.cmp",
     dev = true,
@@ -220,7 +217,7 @@ return {
       -- case the implementation is changed.
       fuzzy = {
         implementation = "lua",
-        prebuilt_binaries = { download = false },
+        prebuilt_binaries = { download = vim.g.in_container },
       },
       keymap = {
         preset = "default",
@@ -238,6 +235,18 @@ return {
           end,
           "fallback",
         },
+        -- The preset's show/hide, but only where a server gives signatures:
+        -- show_signature() takes the key in any buffer, so elsewhere Ctrl+K
+        -- stays nvim's digraph key (Ctrl+K e : for ë)
+        ["<C-k>"] = {
+          function(cmp)
+            if #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/signatureHelp" }) > 0 then
+              return cmp.show_signature()
+            end
+          end,
+          "hide_signature",
+          "fallback",
+        },
       },
       appearance = {
         nerd_font_variant = "mono",
@@ -247,11 +256,17 @@ return {
       },
       completion = {
         documentation = { auto_show = true },
-        -- Without a Nerd Font: the kind as text (Function, ...), not its icon
-        menu = not vim.g.nerd_font and {
-          draw = { columns = { { "label", "label_description", gap = 1 }, { "kind" } } },
-        } or nil,
+        menu = {
+          -- No scrollbar: with a border, its thumb is drawn over the border
+          scrollbar = false,
+          -- Without a Nerd Font: the kind as text (Function, ...), not its icon
+          draw = not vim.g.nerd_font and {
+            columns = { { "label", "label_description", gap = 1 }, { "kind" } },
+          } or nil,
+        },
       },
+      -- Border: 'winborder' (init.lua)
+      signature = { enabled = true },
     },
   },
 
@@ -282,6 +297,7 @@ return {
   {
     "lewis6991/gitsigns.nvim",
     dev = true,
+    cond = vim.fn.has("nvim-0.11") == 1,
     event = "VimEnter",
     opts = {
       signcolumn = true, -- the default; see plugin/statuscolumn.lua
@@ -330,8 +346,10 @@ return {
         map("n", "[H", function()
           gs.nav_hunk("first")
         end, "First Hunk")
-        map({ "n", "x" }, "<leader>ghs", ":Gitsigns stage_hunk<CR>", "Stage/Unstage Hunk")
-        map({ "n", "x" }, "<leader>ghr", ":Gitsigns reset_hunk<CR>", "Reset Hunk")
+        map("n", "<leader>ghs", gs.stage_hunk, "Stage/Unstage Hunk")
+        map("n", "<leader>ghr", gs.reset_hunk, "Reset Hunk")
+        map("x", "<leader>ghs", ":Gitsigns stage_hunk<CR>", "Stage/Unstage Hunk")
+        map("x", "<leader>ghr", ":Gitsigns reset_hunk<CR>", "Reset Hunk")
         map("n", "<leader>ghS", gs.stage_buffer, "Stage Buffer")
         map("n", "<leader>ghR", gs.reset_buffer, "Reset Buffer")
         map("n", "<leader>ghp", gs.preview_hunk_inline, "Preview Hunk Inline")
@@ -345,7 +363,7 @@ return {
         map("n", "<leader>ghD", function()
           gs.diffthis("~")
         end, "Diff This ~")
-        map({ "o", "x" }, "ih", ":<C-U>Gitsigns select_hunk<CR>", "GitSigns Select Hunk")
+        map({ "o", "x" }, "ih", gs.select_hunk, "GitSigns Select Hunk")
       end,
     },
   },

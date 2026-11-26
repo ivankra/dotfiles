@@ -136,6 +136,32 @@ vim.api.nvim_create_autocmd("BufReadPost", {
 
 --- }}}
 
+-- Cursor line only in the current window {{{
+-- Turned back on only where it was turned off here (w:auto_cursorline)
+
+local cursorline_group = augroup("cursorline")
+vim.api.nvim_create_autocmd("WinLeave", {
+  group = cursorline_group,
+  callback = function()
+    if vim.wo.cursorline then
+      vim.w.auto_cursorline = true
+      vim.wo.cursorline = false
+    end
+  end,
+})
+
+vim.api.nvim_create_autocmd("WinEnter", {
+  group = cursorline_group,
+  callback = function()
+    if vim.w.auto_cursorline then
+      vim.w.auto_cursorline = nil
+      vim.wo.cursorline = true
+    end
+  end,
+})
+
+--- }}}
+
 -- Close some filetypes with <q> {{{
 -- And keep them out of the buffer list (so out of bufferline and hbac.nvim's
 -- count too). Their buffer is deleted: :help, :copen etc. make a new one.
@@ -194,6 +220,28 @@ vim.api.nvim_create_autocmd("FileType", {
   pattern = { "text", "plaintex", "typst", "gitcommit", "markdown", "quarto", "rmd" },
   callback = function()
     vim.opt_local.wrap = true
+  end,
+})
+
+--- }}}
+
+-- No swap/undo files for temp files: sops, pass etc. decrypt secrets there {{{
+-- Started on one (an $EDITOR session): no shada either, it would keep registers.
+
+local temp_patterns = { "/tmp/*", "/dev/shm/*", "/run/user/*" }
+if vim.env.TMPDIR and vim.env.TMPDIR ~= "" then
+  table.insert(temp_patterns, vim.fs.normalize(vim.env.TMPDIR) .. "/*")
+end
+
+vim.api.nvim_create_autocmd({ "BufReadPre", "BufNewFile" }, {
+  group = augroup("temp_files"),
+  pattern = temp_patterns,
+  callback = function(ev)
+    vim.bo[ev.buf].swapfile = false
+    vim.bo[ev.buf].undofile = false
+    if vim.v.vim_did_enter == 0 then
+      vim.o.shada = ""
+    end
   end,
 })
 
