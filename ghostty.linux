@@ -1,0 +1,2 @@
+# Linux-only part of ghostty config.
+# Linked to ~/.config/ghostty/ghostty.linux and included by ghostty.conf

@@ -426,6 +426,12 @@ fi
 setup_ln alacritty.toml ~/.config/alacritty/alacritty.toml
 setup_ln containers.conf ~/.config/containers/containers.conf
 setup_ln gdbinit ~/.config/gdb/gdbinit
+setup_ln ghostty.conf ~/.config/ghostty/config.ghostty
+if [[ "$OSTYPE" == darwin* ]]; then
+  setup_cp ghostty.mac ~/Library/"Application Support"/com.mitchellh.ghostty/config.ghostty
+else
+  setup_ln ghostty.linux ~/.config/ghostty/ghostty.linux
+fi
 setup_ln htoprc ~/.config/htop/htoprc
 setup_ln ipython_config.py ~/.config/ipython/profile_default/ipython_config.py
 setup_ln jupyter ~/.config/jupyter

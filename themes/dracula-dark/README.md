@@ -10,6 +10,8 @@ Custom Dracula variant with background `#21222c`, foreground `#ffffff`.
 - `../../third_party/lualine.nvim/lua/lualine/themes/dracula.lua` ([upstream](https://github.com/nvim-lualine/lualine.nvim/blob/221ce6b2d999187044529f49da6554a92f740a96/lua/lualine/themes/dracula.lua), [MIT](https://github.com/nvim-lualine/lualine.nvim/blob/221ce6b2d999187044529f49da6554a92f740a96/LICENSE))
 - `alacritty.toml`
   - Imports Dracula; overrides primary background, cursor text, footer background, hint-start foreground and hint-end background with `#21222c`.
+- `ghostty.conf`
+  - Selects Ghostty's built-in `Dracula` theme; overrides background and cursor text with `#21222c`.
 - `gnome-terminal.dconf`
   - Local UUID/name, background `#21222c`, foreground `#ffffff`, dimmer ANSI palette.
   - Uses default bold-color behavior.
