@@ -1,5 +1,13 @@
 local markdown_fts = { "markdown", "norg", "rmd", "org", "codecompanion" }
 
+-- nvim 0.12+'s optional plugin (:packadd name): its dir, and whether it's there
+local function nvim_opt_plugin(name)
+  local dir = vim.env.VIMRUNTIME .. "/pack/dist/opt/" .. name
+  return dir, vim.fn.has("nvim-0.12") == 1 and vim.fn.isdirectory(dir) == 1
+end
+local difftool_dir, has_difftool = nvim_opt_plugin("nvim.difftool")
+local undotree_dir, has_undotree = nvim_opt_plugin("nvim.undotree")
+
 return {
   -- mini.nvim: icons (Nerd Font, else letters), surround (sa/sd/sr...),
   -- text objects (a/i + q quotes, b brackets, f calls, a arguments, t tags),
@@ -417,6 +425,27 @@ return {
         keymaps = { view = { close }, file_panel = { close }, file_history_panel = { close } },
       }
     end,
+  },
+
+  -- :DiffTool {left} {right}: directory diff, changed files in quickfix (built in).
+  -- Loaded at startup for `nvim -d dir1 dir2`, which it takes over on VimEnter.
+  {
+    dir = difftool_dir,
+    name = "nvim.difftool",
+    cond = has_difftool,
+    cmd = "DiffTool",
+    lazy = not vim.tbl_contains(vim.v.argv, "-d"),
+  },
+
+  -- :Undotree: browse the undo tree in a side window (built in)
+  {
+    dir = undotree_dir,
+    name = "nvim.undotree",
+    cond = has_undotree,
+    cmd = "Undotree",
+    keys = {
+      { "<leader>uu", "<cmd>Undotree<cr>", desc = "Undo tree" },
+    },
   },
 
   -- Lists in a side panel: diagnostics, symbols, references, quickfix, todos
