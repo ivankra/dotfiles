@@ -1,7 +1,7 @@
 -- Status column:
 --   * line number
---   * sign column: one sign wide, shared by gitsigns and diagnostics,
---     with clickable signs.
+--   * sign: one cell, the highest priority sign's (gitsigns, diagnostics), clickable
+--   * fold: chevron where a fold starts (click toggles it)
 
 vim.opt.number = true -- Show line numbers
 vim.opt.numberwidth = 3
@@ -9,7 +9,59 @@ vim.opt.signcolumn = "yes" -- Always show sign column
 
 -- 'statuscolumn' is 0.9+, and %l only follows 'number'/'relativenumber' since 0.10
 if vim.fn.has("nvim-0.10") == 1 then
-  vim.opt.statuscolumn = "%3l%@v:lua.SignClick@%s%X"
+  -- The sign cell instead of %s, which takes 2 cells. signcolumn=no: the
+  -- column's width follows it even without %s.
+  vim.opt.signcolumn = "no"
+  vim.opt.statuscolumn = "%3l%@v:lua.SignClick@%{%v:lua.StatusColumnSign()%}%X%C"
+  vim.opt.foldcolumn = "1"
+  vim.opt.fillchars:append({
+    foldopen = vim.g.nerd_font and "\u{2304}" or "v",
+    foldclose = vim.g.nerd_font and "\u{f0142}" or ">",
+    foldsep = " ",
+  })
+  -- 0.12+: no level digits for nested folds
+  if vim.fn.has("nvim-0.12") == 1 then
+    vim.opt.fillchars:append({ foldinner = " " })
+  end
+
+  -- Chevrons as subtle as the line numbers, whatever the colorscheme
+  local function fold_hl()
+    vim.api.nvim_set_hl(0, "FoldColumn", { link = "LineNr" })
+    vim.api.nvim_set_hl(0, "CursorLineFold", { link = "FoldColumn" })
+  end
+  fold_hl()
+  vim.api.nvim_create_autocmd("ColorScheme", {
+    group = vim.api.nvim_create_augroup("dotfiles_fold_hl", { clear = true }),
+    callback = fold_hl,
+  })
+end
+
+-- Windows without a gutter (terminals: no number, no fold column) get no sign cell
+local function has_gutter()
+  return vim.wo.number or vim.wo.relativenumber or vim.wo.foldcolumn ~= "0"
+end
+
+-- The sign cell for the line being drawn: the first character of its highest
+-- priority sign, in the sign's highlight. Blank on wrapped and virtual lines.
+function _G.StatusColumnSign()
+  if not has_gutter() then
+    return ""
+  elseif vim.v.virtnum ~= 0 then
+    return " "
+  end
+  local row = vim.v.lnum - 1
+  local best
+  for _, mark in ipairs(vim.api.nvim_buf_get_extmarks(0, -1, { row, 0 }, { row, -1 }, { type = "sign", details = true })) do
+    local d = mark[4]
+    if d.sign_text and (not best or (d.priority or 0) > (best.priority or 0)) then
+      best = d
+    end
+  end
+  if not best then
+    return " "
+  end
+  local char = vim.fn.strcharpart(best.sign_text, 0, 1):gsub("%%", "%%%%")
+  return best.sign_hl_group and ("%#" .. best.sign_hl_group .. "#" .. char .. "%*") or char
 end
 
 -- Click on the sign column, for the sign shown (the highest priority one):
