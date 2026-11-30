@@ -282,8 +282,38 @@ if [[ -n "$BASH_VERSION" ]]; then
   unset __fzf_init
 fi
 
-if [[ -n "$BASH_VERSION" && "$OSTYPE" == darwin* && "$TERM_PROGRAM" == iTerm.app ]]; then
-  source ~/.dotfiles/iterm2/iterm2_shell_integration.bash
+# bash-preexec, once per shell. Hooks are set up at the end of bashrc
+# (__bashrc_hooks_setup), after other PROMPT_COMMAND entries.
+if [[ -n "$BASH_VERSION" && -z "$__bashrc_prompt_installed" ]]; then
+  if [[ -n "$VSCODE_SHELL_INTEGRATION" ]]; then
+    # VS Code misreads commands with bash-preexec + HISTCONTROL=ignore*
+    ATUIN_NO_BUILTIN_PREEXEC=1
+  elif [[ -f ~/.dotfiles/third_party/bash-preexec/bash-preexec.sh ]]; then
+    __bp_delay_install=1
+    source ~/.dotfiles/third_party/bash-preexec/bash-preexec.sh
+    unset __bp_delay_install
+  fi
+
+  if [[ -n "$bash_preexec_imported" ]]; then
+    # Keep ignorespace
+    __bp_adjust_histcontrol() { :; }
+
+    # Command line, or "" if it didn't go into history (never a stale one)
+    __bp_load_this_command_from_history() {
+      local entry
+      entry=$(LC_ALL=C HISTTIMEFORMAT='' builtin history 1)
+      this_command=
+      if [[ -n "$entry" && "$entry" != "$__bashrc_last_hist" ]]; then
+        this_command=${entry#*[[:digit:]][* ] }
+      fi
+      return 0
+    }
+
+    # After ours, so its bundled bash-preexec stays disabled
+    if [[ "$OSTYPE" == darwin* && "$TERM_PROGRAM" == iTerm.app ]]; then
+      source ~/.dotfiles/iterm2/iterm2_shell_integration.bash
+    fi
+  fi
 fi
 
 # venv and conda don't add their own (env) to the prompt: bashrc.prompt and

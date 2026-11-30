@@ -50,7 +50,7 @@ __bashrc_erasedups() {
 }
 
 # Append new history lines to HISTFILE, if history is on.
-# Called from PS0 and PROMPT_COMMAND before and after a command runs.
+# Called before and after a command runs (bashrc.prompt).
 __bashrc_history_append() {
   if [[ -n "$HISTFILE" ]]; then
     history -a
