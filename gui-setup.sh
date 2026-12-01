@@ -445,15 +445,31 @@ else
   terminal_desktop=
 fi
 
+gnome_keys=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
+gnome_custom=()
+
 if [[ -n "$terminal_exec" ]]; then
-  dconf write /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings \
-    "['/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/']"
-  dconf write /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/binding "'<Control><Alt>t'"
-  dconf write /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/command "'$terminal_exec'"
-  dconf write /org/gnome/settings-daemon/plugins/media-keys/custom-keybindings/custom0/name "'$terminal_exec'"
+  gnome_custom+=("'$gnome_keys/custom0/'")
+  dconf write "$gnome_keys/custom0/binding" "'<Control><Alt>t'"
+  dconf write "$gnome_keys/custom0/command" "'$terminal_exec'"
+  dconf write "$gnome_keys/custom0/name" "'$terminal_exec'"
 
   dconf write /org/cinnamon/desktop/applications/terminal/exec "'$terminal_exec'"
   dconf write /org/mate/desktop/applications/terminal/exec "'$terminal_exec'"
+fi
+
+# F12 toggles Guake through the desktop's shortcuts, with Guake's own global
+# hotkey off (dconf.json): that one doesn't fire under Cinnamon, nor works on
+# Wayland. Cinnamon's shortcut is custom1 in dconf.json.
+if command -v guake >/dev/null; then
+  gnome_custom+=("'$gnome_keys/custom1/'")
+  dconf write "$gnome_keys/custom1/binding" "'F12'"
+  dconf write "$gnome_keys/custom1/command" "'guake -t'"
+  dconf write "$gnome_keys/custom1/name" "'Guake'"
+fi
+
+if (( ${#gnome_custom[@]} )); then
+  dconf write "$gnome_keys" "[$(IFS=,; echo "${gnome_custom[*]}")]"
 fi
 
 if [[ -n "$terminal_desktop" ]]; then
