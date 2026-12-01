@@ -21,7 +21,12 @@ FALLBACKS = {
     'nvim-qt.desktop': ['gvim.desktop'],
     'org.gnome.eog.desktop': ['eog.desktop', 'org.gnome.Loupe.desktop'],
     # A non-standard x-scheme-handler/terminal is added for our gui-setup.sh
-    'org.gnome.Ptyxis.desktop': ['org.gnome.Terminal.desktop', 'org.kde.konsole.desktop', 'xterm.desktop'],
+    'com.mitchellh.ghostty.desktop': [
+        'org.gnome.Ptyxis.desktop',
+        'org.gnome.Terminal.desktop',
+        'org.kde.konsole.desktop',
+        'xterm.desktop'
+    ],
 }
 
 
@@ -126,17 +131,17 @@ def main():
 
     if not changed or merged == dst.lines:
         if args.dry_run:
-            print('%s is up to date' % dst.path)
+            print(f'{dst.path} is up to date')
         return
 
     if args.dry_run:
         sys.stdout.writelines(difflib.unified_diff(
-            dst.lines, merged, fromfile=str(dst.path), tofile='%s (merged)' % dst.path))
+            dst.lines, merged, fromfile=str(dst.path), tofile=f'{dst.path} (merged)'))
         return
 
     dst.path.parent.mkdir(parents=True, exist_ok=True)
     dst.path.write_text(''.join(merged), encoding='utf-8')
-    print('Updated %s' % dst.path)
+    print(f'Updated {dst.path}')
 
 
 if __name__ == '__main__':

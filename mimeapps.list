@@ -212,7 +212,7 @@ video/x-theora=mpv.desktop
 x-scheme-handler/http=google-chrome.desktop
 x-scheme-handler/https=google-chrome.desktop
 x-scheme-handler/mailto=google-chrome.desktop
-x-scheme-handler/terminal=org.gnome.Ptyxis.desktop
+x-scheme-handler/terminal=com.mitchellh.ghostty.desktop
 x-scheme-handler/vimline=vimline.desktop
 
 [Added Associations]
