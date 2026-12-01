@@ -44,6 +44,11 @@ WORKDIR /src
 
 RUN cargo build --release -p wezterm-gui -p wezterm -p wezterm-mux-server -p strip-ansi-escapes
 
+# No shell integration in /etc/profile.d: its old bash-preexec copy, loaded
+# before bashrc's, broke the command title in bash; bashrc does OSC 7/133 itself
+RUN sed -i '\|assets/shell-integration/\* -t pkg/debian/etc/profile\.d|d' ci/deploy.sh && \
+    ! grep -q 'pkg/debian/etc/profile\.d' ci/deploy.sh
+
 RUN bash ci/deploy.sh
 
 # Rename deploy.sh's wezterm-<ver>.Debian13.arm64.deb to wezterm_<ver>_arm64.deb
