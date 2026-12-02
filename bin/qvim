@@ -1,6 +1,10 @@
 #!/bin/bash
-source "$(dirname "$(readlink -f "$0")")/../xcb-dark-variant.sh"
-exec nvim-qt "$@"
+if command -v nvim-qt >/dev/null 2>&1; then
+  source "$(dirname "$(readlink -f "$0")")/../xcb-dark-variant.sh"
+  exec nvim-qt "$@"
+else
+  exec gvim "$@"
+fi
 
 # Alternative without gcc: set the property after the window is mapped
 # (title bar briefly flickers light).
