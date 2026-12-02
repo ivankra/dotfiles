@@ -103,6 +103,7 @@ if has("eval")
   let g:netrw_dirhistmax = 0
   let g:tex_flavor = "latex"
   let g:pyindent_open_paren = "&sw"
+  let g:jsonnet_fmt_on_save = 0         " vim-jsonnet: no jsonnetfmt on save
 end
 
 " [ cd]: cd to current file's directory (alternative: set autochdir)

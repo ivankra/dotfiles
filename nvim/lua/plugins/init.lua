@@ -485,7 +485,14 @@ return {
   { "tpope/vim-projectionist", dev = true },
 
   -- Filetype plugins
-  { "google/vim-jsonnet", dev = true, ft = { "jsonnet", "libsonnet" } },
+  {
+    "google/vim-jsonnet",
+    dev = true,
+    ft = { "jsonnet", "libsonnet" },
+    init = function()
+      vim.g.jsonnet_fmt_on_save = 0
+    end,
+  },
   { "nathangrigg/vim-beancount", dev = true, ft = "beancount" },
 
   -- Align CSV/TSV columns as a table (virtual text, file is unchanged)
