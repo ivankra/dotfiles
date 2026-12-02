@@ -7,7 +7,7 @@
 # Helpers {{{
 
 # Fix messed up terminal input handling.
-# Run if a command terminates by a signal and by `h` (bashrc.history).
+# Run if a command terminates by a signal and by `h` (bashrc).
 __bashrc_fix_tty() {
   stty sane cooked -ixon  # -ixon as in bashrc: macOS's sane turns it back on
   echo -en '\033]104\007\033[\041p\r'

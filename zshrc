@@ -12,15 +12,55 @@ autoload -Uz add-zsh-hook
 
 # History {{{
 
-# ~/.history/zsh, appended after each command. As bash: a regular file at
-# ~/.history disables saving, also any HISTFILE set by /etc/zsh or zshenv.
-if [[ -d ~/.history ]] || mkdir -m 0700 -p ~/.history 2>/dev/null; then
-  HISTFILE=~/.history/zsh
-else
-  unset HISTFILE
-fi
+# ~/.history/zsh.YYYYMM, appended after each command, as bash's bash.YYYYMM
+# (bashrc); erasedups.py moves an old single ~/.history/zsh there. As
+# bash: a file or read-only dir at ~/.history disables saving, also any
+# HISTFILE set by /etc/zsh or zshenv.
 HISTSIZE=100000
 SAVEHIST=100000000
+
+# Each prompt: HISTFILE this month's file, also in a shell started in an
+# earlier one (erasedups.py makes older months' files read-only). Set at the
+# first prompt: set in zshrc, zsh would load it too, after zshrc.
+__zshrc_history_month() {
+  local file=$HOME/.history/zsh.${(%):-%D{%Y%m}}
+  if (( ${+__zshrc_history_first} )); then
+    unset __zshrc_history_first
+    HISTFILE=$file
+  elif [[ $HISTFILE == $HOME/.history/zsh.<-> && $HISTFILE != $file ]]; then
+    HISTFILE=$file
+  fi
+}
+
+# Once per shell (re-sourcing zshrc keeps the loaded history): load only what
+# erasedups.py prints, the last 12 months, both shells' merged by time,
+# deduped; without python, this month's of ours. HISTFILE ~/.history/zsh
+# instead if a link, e.g. to /dev/null, or not moved to monthly files yet (no
+# python): zsh loads it after zshrc.
+if (( ! ${+__zshrc_history_loaded} )); then
+  __zshrc_history_loaded=1
+  unset HISTFILE  # e.g. from macOS's /etc/zshrc
+  if { [[ -d ~/.history ]] || mkdir -m 0700 -p ~/.history 2>/dev/null; } &&
+     [[ -w ~/.history ]]; then
+    () {
+      local files f
+      files=$(~/.dotfiles/bin/erasedups.py --zsh) ||
+        files=~/.history/zsh.${(%):-%D{%Y%m}}
+      for f in ${(f)files}; do
+        if [[ -f $f ]]; then
+          fc -R $f
+        fi
+      done
+      local -a months=(~/.history/zsh.<->(N))
+      if [[ -L ~/.history/zsh || ( -f ~/.history/zsh && $#months == 0 ) ]]; then
+        HISTFILE=~/.history/zsh
+      else
+        __zshrc_history_first=1
+        add-zsh-hook precmd __zshrc_history_month
+      fi
+    }
+  fi
+fi
 HISTORY_IGNORE='(bg|fg|clear|ls|pwd|history|exit)'  # as bash's HISTIGNORE
 setopt EXTENDED_HISTORY      # save timestamps
 setopt INC_APPEND_HISTORY    # write each command right away, not on exit

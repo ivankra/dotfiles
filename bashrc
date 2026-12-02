@@ -149,11 +149,6 @@ if [[ -f ~/.dotfiles/bashrc.aliases ]]; then
   source ~/.dotfiles/bashrc.aliases
 fi
 
-# History: ~/.history/bash.YYYYMM
-if [[ -n "$BASH_VERSION" && -f ~/.dotfiles/bashrc.history ]]; then
-  source ~/.dotfiles/bashrc.history
-fi
-
 # Bash prompt
 if [[ -n "$BASH_VERSION" && -f ~/.dotfiles/bashrc.prompt ]]; then
   source ~/.dotfiles/bashrc.prompt
@@ -168,11 +163,82 @@ if ! [[ -d ~/.ssh/socket ]]; then
   chmod 0700 ~/.ssh ~/.ssh/socket >/dev/null 2>&1
 fi
 
+# Bash history in ~/.history/bash.YYYYMM.
+# Each command is appended right away but not read back by other shells.
+# Run `h` to re-read history.
+# Unset HISTFILE= or make ~/.history a file or read-only to disable history.
+if [[ -n "$BASH_VERSION" ]]; then
+  shopt -s cmdhist histappend histverify histreedit
+  HISTCONTROL=ignoreboth
+  HISTFILESIZE=-1
+  HISTIGNORE='bg:fg:clear:ls:pwd:history:exit'
+  HISTSIZE=100000
+  HISTTIMEFORMAT='[%F %T] '
+
+  # Load only what erasedups.py prints: the last 12 months, both shells' merged
+  # by time, deduped. Without python: this month's of ours.
+  __bashrc_history_load() {
+    local files f
+    files=$(~/.dotfiles/bin/erasedups.py) ||
+      files=$HOME/.history/bash.$(date +%Y%m)
+    while IFS= read -r f; do  # one per line: paths may have spaces
+      if [[ -f "$f" ]]; then
+        history -r "$f"
+      fi
+    done <<<"$files"
+  }
+
+  # Re-read history to sync with other shells; also fix terminal issues
+  h() {
+    if [[ -n "$HISTFILE" ]]; then
+      history -a
+      history -c
+      __bashrc_history_load
+    fi
+    hash -r
+    declare -F __reset_colorfgbg >/dev/null && __reset_colorfgbg
+    declare -F __bashrc_fix_tty >/dev/null && __bashrc_fix_tty
+  }
+
+  # Before and after each command (bashrc.prompt). HISTFILE: this month's
+  # file, also in a shell started in an earlier one (erasedups.py makes older
+  # months' files read-only). Set from the first prompt: set in bashrc, bash
+  # would load it too, after bashrc.
+  __bashrc_history_append() {
+    local month
+    if [[ -n "$__bashrc_history_first" ||
+          "$HISTFILE" == "$HOME"/.history/bash.?????? ]]; then
+      if ((BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 402)); then
+        printf -v month '%(%Y%m)T' -1  # no fork
+      else
+        month=$(date +%Y%m)  # macOS's bash 3.2
+      fi
+      HISTFILE=$HOME/.history/bash.$month
+      unset __bashrc_history_first
+    fi
+    if [[ -n "$HISTFILE" ]]; then
+      history -a
+    fi
+  }
+
+  # Once per shell: re-sourcing bashrc keeps the loaded history and HISTFILE
+  if [[ -z "$__bashrc_history_loaded" ]]; then
+    __bashrc_history_loaded=1
+    if { [[ -d ~/.history ]] || mkdir -m 0700 ~/.history 2>/dev/null; } &&
+       [[ -w ~/.history ]]; then
+      __bashrc_history_load
+      __bashrc_history_first=1
+    fi
+    HISTFILE=
+  fi
+fi
+
 # Keep REPL histories in ~/.history/<name>
 # Move the tool's default file there and point its env var at it, if any.
-if [[ -d ~/.history ]] || mkdir -m 0700 ~/.history 2>/dev/null; then
+if { [[ -d ~/.history ]] || mkdir -m 0700 ~/.history 2>/dev/null; } &&
+   [[ -w ~/.history ]]; then
   # dst can also be a symlink (e.g. to /dev/null, to keep no history): it's
-  # never replaced, and a failed move (e.g. read-only dir) stays quiet.
+  # never replaced, and a failed move stays quiet.
   __history_env() {
     local var="$1" src="$2" dst="$HOME/.history/$3"
     if [[ -L "$src" && ! -e "$src" ]]; then
@@ -189,7 +255,9 @@ if [[ -d ~/.history ]] || mkdir -m 0700 ~/.history 2>/dev/null; then
       export "$var=$dst"
     fi
   }
-  __history_env "" ~/.zsh_history zsh  # e.g. from macOS's /etc/zshrc; zshrc sets HISTFILE
+  # e.g. from macOS's /etc/zshrc; erasedups.py splits ~/.history/zsh into
+  # zsh.YYYYMM, once, while there are none
+  __history_env "" ~/.zsh_history zsh
   __history_env JULIA_HISTORY ~/.julia/logs/repl_history.jl julia
   __history_env MYSQL_HISTFILE ~/.mysql_history mysql
   __history_env NODE_REPL_HISTORY ~/.node_repl_history node

@@ -577,6 +577,28 @@ if [[ -d ~/.history ]]; then
   chmod 0700 ~/.history
 fi
 
+# A git repo, e.g. to sync history between machines: a branch per
+# <host>/<user>, no master/main. An existing one is left as is.
+if [[ -d ~/.history && -w ~/.history && ! -e ~/.history/.git ]] &&
+   hash git 2>/dev/null; then
+  history_branch="${HOSTNAME%%.*}/$(id -un)"
+  git -C ~/.history init -q
+  git -C ~/.history symbolic-ref HEAD "refs/heads/$history_branch"
+  echo "Created: ~/.history git repo, branch $history_branch"
+fi
+# Always rewritten, so not in the repo itself
+if [[ -d ~/.history && -w ~/.history ]]; then
+  cat >~/.history/.gitignore <<'EOF'
+# From ~/.dotfiles/setup.sh, rewritten on each run
+.gitignore
+# erasedups.py: merged files, lock; temporary files; zsh's locks; old files
+.erasedups.*
+*.tmp
+*.LOCK
+*.migrated
+EOF
+fi
+
 if [[ -f ~/.bash_history && ! -L ~/.bash_history ]]; then
   echo "Warning: orphan ~/.bash_history file"
   chmod og-rwx ~/.bash_history
