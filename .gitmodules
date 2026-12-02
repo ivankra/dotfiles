@@ -136,3 +136,15 @@
 [submodule "modules/x11docker"]
 	path = modules/x11docker
 	url = https://github.com/mviereck/x11docker.git
+[submodule "modules/vim-airline"]
+	path = modules/vim-airline
+	url = https://github.com/vim-airline/vim-airline.git
+[submodule "modules/nerdtree"]
+	path = modules/nerdtree
+	url = https://github.com/preservim/nerdtree.git
+[submodule "modules/smart-splits.nvim"]
+	path = modules/smart-splits.nvim
+	url = https://github.com/smart-splits-nvim/smart-splits.nvim
+[submodule "modules/smart-splits-backend-tmux"]
+	path = modules/smart-splits-backend-tmux
+	url = https://github.com/smart-splits-nvim/backend-tmux.git
