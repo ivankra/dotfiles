@@ -59,23 +59,33 @@ end
 -- Key bindings {{{
 
 -- Bind key+mods to action when cond(window, pane) holds, else pass the key
--- through to the app (like ghostty's performable: prefix)
-local function bind_or_send(key, mods, cond, action)
+-- through to the app (like ghostty's performable: prefix), or send fallback
+local function bind_or_send(key, mods, cond, action, fallback)
+  fallback = fallback or wezterm.action.SendKey { key = key, mods = mods }
   return {
     key = key,
     mods = mods,
     action = wezterm.action_callback(function(window, pane)
-      if cond(window, pane) then
-        window:perform_action(action, pane)
-      else
-        window:perform_action(wezterm.action.SendKey { key = key, mods = mods }, pane)
-      end
+      window:perform_action(cond(window, pane) and action or fallback, pane)
     end),
   }
 end
 
 local function many_tabs(window) return #window:mux_window():tabs() > 1 end
 local function not_alt_screen(_, pane) return not pane:is_alt_screen_active() end
+-- Whether the active tab has a pane that way (or the opposite way, if given)
+local function has_pane(dir, opp)
+  return function(window)
+    local tab = window:active_tab()
+    return tab:get_pane_direction(dir) ~= nil or (opp ~= nil and tab:get_pane_direction(opp) ~= nil)
+  end
+end
+local function zoomed(window)
+  for _, p in ipairs(window:active_tab():panes_with_info()) do
+    if p.is_zoomed then return true end
+  end
+  return false
+end
 
 local split_right = wezterm.action.SplitHorizontal { domain = 'CurrentPaneDomain' }
 local split_down = wezterm.action.SplitVertical { domain = 'CurrentPaneDomain' }
@@ -99,6 +109,21 @@ config.keys = {
   { key = 'o', mods = 'CTRL|SHIFT', action = split_right },
   { key = 'e', mods = 'CTRL|SHIFT', action = split_down },
 }
+
+-- Ctrl+Shift+arrows: go to the split that way
+-- Super+Ctrl+Shift+arrows: resize if a split is on that axis and not zoomed,
+-- else send \e[1;14X as Ghostty does (WezTerm drops Super) on to tmux/vim/nvim
+-- ipairs: action_callback ids must match across loads.
+for _, d in ipairs({ { 'Left', 'Right', 'D' }, { 'Right', 'Left', 'C' }, { 'Up', 'Down', 'A' }, { 'Down', 'Up', 'B' } }) do
+  local dir, opp, csi = d[1], d[2], d[3]
+  table.insert(config.keys, bind_or_send(dir .. 'Arrow', 'CTRL|SHIFT', has_pane(dir),
+    wezterm.action.ActivatePaneDirection(dir)))
+  local has_split = has_pane(dir, opp)
+  table.insert(config.keys, bind_or_send(dir .. 'Arrow', 'SUPER|CTRL|SHIFT',
+    function(window) return has_split(window) and not zoomed(window) end,
+    wezterm.action.AdjustPaneSize { dir, 3 },
+    wezterm.action.SendString('\x1b[1;14' .. csi)))
+end
 
 -- macOS: also Ghostty/iTerm2's Cmd+D right, Cmd+Shift+D down
 if is_mac then
