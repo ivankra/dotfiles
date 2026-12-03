@@ -74,7 +74,9 @@ getent passwd | while IFS=':' read USER _ USER_UID _ _ USER_HOME USER_SHELL; do
       continue
     fi
 
-    USER_REV=$(cd "$USER_REPO" && git rev-parse HEAD || echo "<err>")
+    # As the user: root gets "dubious ownership" on a user-owned repo, and
+    # "<err>" would wipe and reclone it on every run
+    USER_REV=$(sudo -u "$USER" git -C "$USER_REPO" rev-parse HEAD </dev/null || echo "<err>")
     if [[ "$USER_REV" != "$PKG_REV" ]] || ((FORCE)); then
       echo "Updating $USER_REPO (previous HEAD: $USER_REV)"
       (set -x; rm -rf "$USER_REPO")
