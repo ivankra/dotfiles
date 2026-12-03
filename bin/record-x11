@@ -1,0 +1,128 @@
+#!/bin/bash
+# Runs an X11 app and records its window to a video file until the window closes.
+#
+# Usage: record-x11 [-o out.mp4] [-r fps] [-F] [-t timeout] [--] command [args...]
+#   -o FILE   output file (default: record-YYYYmmdd-HHMMSS.mp4)
+#   -r FPS    frame rate (default: 30)
+#   -F        include window manager decorations (title bar, borders)
+#   -t SEC    how long to wait for the window to appear (default: 15)
+#
+# Records a fixed screen rectangle at the window's initial position and size:
+# don't move, resize or cover the window while recording.
+# Ctrl+C stops the recording and terminates the app.
+
+set -e -o pipefail
+
+usage() { sed -n '/^# Usage/,/^#$/s/^# //p' "$0"; exit "${1:-1}"; }
+die() { echo "Error: $*" >&2; exit 1; }
+
+OUTPUT="record-$(date +%Y%m%d-%H%M%S).mp4"
+FPS=30
+FRAME=""
+TIMEOUT=15
+
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    -o) OUTPUT="$2"; shift 2;;
+    -r) FPS="$2"; shift 2;;
+    -F) FRAME="-frame"; shift;;
+    -t) TIMEOUT="$2"; shift 2;;
+    -h|--help) usage 0;;
+    --) shift; break;;
+    -*) echo "Unknown option: $1" >&2; usage;;
+    *) break;;
+  esac
+done
+
+[[ $# -gt 0 ]] || usage
+[[ -n "$DISPLAY" ]] || die "DISPLAY is not set"
+[[ ! -e "$OUTPUT" ]] || die "'$OUTPUT' already exists"
+for c in ffmpeg xwininfo xprop; do command -v "$c" >/dev/null || die "$c not found"; done
+
+read -r SCREEN_W SCREEN_H < <(xwininfo -root | awk '/^ *Width:/ {w=$NF} /^ *Height:/ {h=$NF} END {print w, h}')
+
+# Sorted top-level window ids: WM-managed client windows, or root children without a WM.
+list_windows() {
+  { xprop -root -notype _NET_CLIENT_LIST 2>/dev/null | grep -o '0x[0-9a-f]\+' ||
+    xwininfo -root -children | awk '$1 ~ /^0x/ {print $1}'; } | sort -u
+}
+
+# Prints "X Y W H", the screen area to record for a viewable window; fails otherwise.
+# Cuts off the invisible shadow that apps with client-side decorations (GTK, e.g.
+# Ghostty) draw inside their window and advertise in _GTK_FRAME_EXTENTS (left, right,
+# top, bottom), clamps to the screen and rounds down to even sizes (needed for yuv420p).
+window_geometry() {
+  local ext
+  ext=$(xprop -id "$1" -notype _GTK_FRAME_EXTENTS 2>/dev/null | tr -cs '0-9' ' ') || true
+  xwininfo $FRAME -id "$1" 2>/dev/null | awk -v ext="$ext" -v sw="$SCREEN_W" -v sh="$SCREEN_H" '
+    /Absolute upper-left X/ {x=$NF} /Absolute upper-left Y/ {y=$NF}
+    /^ *Width:/ {w=$NF} /^ *Height:/ {h=$NF} /Map State:/ {m=$NF}
+    END {
+      if (split(ext, e) == 4) { x += e[1]; y += e[3]; w -= e[1] + e[2]; h -= e[3] + e[4] }
+      if (x < 0) { w += x; x = 0 }
+      if (y < 0) { h += y; y = 0 }
+      if (x + w > sw) w = sw - x
+      if (y + h > sh) h = sh - y
+      if (m != "IsViewable" || w < 16 || h < 16) exit 1
+      print x, y, int(w / 2) * 2, int(h / 2) * 2
+    }'
+}
+
+# First viewable window that didn't exist before the app started. Not matched by PID,
+# so apps that fork or hand off to an already running instance work too.
+new_window() {
+  local id
+  for id in $(comm -13 <(echo "$BEFORE") <(list_windows)); do
+    window_geometry "$id" >/dev/null && { echo "$id"; return; }
+  done
+  return 1
+}
+
+# Stops the recording, and the app too unless APP_PID was cleared (normal finish).
+APP_PID=""
+FFMPEG_PID=""
+cleanup() {
+  if [[ -n "$FFMPEG_PID" ]]; then
+    kill -TERM "$FFMPEG_PID" 2>/dev/null || true  # ffmpeg finalizes the file on SIGTERM
+    wait "$FFMPEG_PID" 2>/dev/null || true
+    FFMPEG_PID=""
+  fi
+  [[ -z "$APP_PID" ]] || kill -TERM "$APP_PID" 2>/dev/null || true
+}
+trap cleanup EXIT
+trap 'exit 130' INT TERM
+
+BEFORE=$(list_windows)
+"$@" &
+APP_PID=$!
+
+DEADLINE=$((SECONDS + TIMEOUT))
+until WID=$(new_window); do
+  if [[ -n "$APP_PID" ]] && ! kill -0 "$APP_PID" 2>/dev/null; then
+    wait "$APP_PID" || die "command exited with status $? before opening a window"
+    APP_PID=""  # exited cleanly, e.g. handed off to another process: keep waiting
+  fi
+  (( SECONDS < DEADLINE )) || die "no new window appeared within ${TIMEOUT}s"
+  sleep 0.1
+done
+
+sleep 0.5  # let the WM place and size the window
+read -r X Y W H < <(window_geometry "$WID") || die "window $WID disappeared"
+
+echo "Recording window $WID (${W}x${H}+${X}+${Y}) at $FPS fps to $OUTPUT" >&2
+echo "Close the window or press Ctrl+C to stop." >&2
+
+ffmpeg -nostdin -hide_banner -loglevel error \
+  -f x11grab -framerate "$FPS" -video_size "${W}x${H}" -i "${DISPLAY}+${X},${Y}" \
+  -c:v libx264 -preset veryfast -crf 18 -pix_fmt yuv420p -movflags +faststart \
+  "$OUTPUT" &
+FFMPEG_PID=$!
+
+while xwininfo -id "$WID" >/dev/null 2>&1; do
+  kill -0 "$FFMPEG_PID" 2>/dev/null || die "ffmpeg exited unexpectedly"
+  sleep 0.2
+done
+
+APP_PID=""  # window closed by itself: leave the app alone
+cleanup
+echo "Saved $OUTPUT" >&2
