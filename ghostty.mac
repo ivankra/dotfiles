@@ -1,5 +1,5 @@
-# Ghostty macOS overrides
-# ~/Library/Application Support/com.mitchellh.ghostty/config.ghostty
+# macOS-only part of ghostty config.
+# Linked to ~/.config/ghostty/ghostty.mac and included by ghostty.conf
 
 font-size = 14
 
@@ -10,6 +10,7 @@ macos-option-as-alt = true
 # performable: passes the key to the app when nothing to do
 
 # Standard terminal apps keys
+keybind = ctrl+shift+n=new_window
 keybind = ctrl+shift+t=new_tab
 keybind = performable:ctrl+page_up=previous_tab
 keybind = performable:ctrl+page_down=next_tab
@@ -38,10 +39,10 @@ keybind = performable:alt+digit_0=goto_tab:10
 # Ghostty specific
 keybind = ctrl+shift+o=new_split:right
 keybind = ctrl+shift+e=new_split:down
-keybind = performable:super+ctrl+[=goto_split:previous
-keybind = performable:super+ctrl+]=goto_split:next
+#keybind = performable:super+ctrl+[=goto_split:previous
+#keybind = performable:super+ctrl+]=goto_split:next
 keybind = ctrl+shift+enter=toggle_split_zoom
 keybind = ctrl+enter=toggle_fullscreen
 keybind = ctrl+shift+p=toggle_command_palette
 keybind = ctrl+shift+i=inspector:toggle
-keybind = ctrl+shift+j=write_screen_file:paste,plain
+#keybind = ctrl+shift+j=write_screen_file:paste,plain

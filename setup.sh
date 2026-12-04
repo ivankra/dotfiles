@@ -428,7 +428,7 @@ setup_ln containers.conf ~/.config/containers/containers.conf
 setup_ln gdbinit ~/.config/gdb/gdbinit
 setup_ln ghostty.conf ~/.config/ghostty/config.ghostty
 if [[ "$OSTYPE" == darwin* ]]; then
-  setup_cp ghostty.mac ~/Library/"Application Support"/com.mitchellh.ghostty/config.ghostty
+  setup_ln ghostty.mac ~/.config/ghostty/ghostty.mac
 else
   setup_ln ghostty.linux ~/.config/ghostty/ghostty.linux
 fi
