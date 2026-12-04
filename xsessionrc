@@ -1,6 +1,12 @@
 #!/bin/sh
 . ~/.profile
 
+# Force gtk4 to render with cairo when on virgl. GL renderer compiles
+# shaders on GPUs causing noticeably slow startup in gtk4 apps
+if [ -d /sys/module/virtio_gpu ] && [ -z "${GSK_RENDERER:-}" ]; then
+  export GSK_RENDERER=cairo
+fi
+
 # Move the X session log from ~/.xsession-errors (path hardcoded in
 # /etc/X11/Xsession) to ~/.cache, keeping the previous session's as .old.
 # A failed `exec` redirection exits sh, ending the session, so only redirect
