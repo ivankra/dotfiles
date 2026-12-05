@@ -267,12 +267,6 @@ __bashrc_set_ps1() {
 # get definitions for  __git_ps1 and any PS1_{COLOR,HOST} overrides
 __BASHRC_EPILOGUE+="__bashrc_set_ps1;"
 
-# Placeholder till __bashrc_set_ps1: vte.sh, sourced later by bashrc, skips
-# its own 133 marks if PS1 has some, else they'd be lost in the rebuild.
-if [[ -n "$__bashrc_osc133" ]]; then
-  PS1="\[\e]133;A\a\]$PS1"
-fi
-
 # }}}
 
 # PS0 {{{
