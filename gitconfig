@@ -13,7 +13,8 @@
     d = diff
     dc = diff --cached
     di = diff
-    lg = log --graph --oneline --decorate --all
+    lg = log --graph --oneline --decorate
+    lga = lg --all
     pf = push --force-with-lease   # force push, but abort if remote moved
     rb = rebase
     rba = rebase --abort
