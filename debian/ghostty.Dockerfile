@@ -1,13 +1,11 @@
 # ghostty from github.com/ivankra/ghostty branch dev, built with the Zig version
 # it pins in build.zig.zon, packaged with dpkg-deb.
-# testing: git checkouts need blueprint-compiler 0.20+ (stable has 0.16).
-FROM debian:testing
+FROM debian:stable
 
 ENV DEBIAN_FRONTEND=noninteractive
 
 RUN apt-get update && \
     apt-get install -y --no-install-recommends \
-        blueprint-compiler \
         build-essential \
         ca-certificates \
         curl \
@@ -19,9 +17,21 @@ RUN apt-get update && \
         libgtk-4-dev \
         libgtk4-layer-shell-dev \
         libxml2-utils \
+        meson \
+        ninja-build \
         pandoc \
         pkg-config \
+        python3-gi \
         xz-utils
+
+# Git checkouts of ghostty need blueprint-compiler 0.20+, stable ships 0.16.
+# Build-time only, installed into /usr/local of the builder image.
+ARG BLUEPRINT_VERSION=v0.20.4
+RUN git clone --depth=1 -b ${BLUEPRINT_VERSION} \
+        https://gitlab.gnome.org/GNOME/blueprint-compiler.git /blueprint && \
+    meson setup --prefix=/usr/local /blueprint/build /blueprint && \
+    meson install -C /blueprint/build && \
+    blueprint-compiler --version
 
 RUN git clone --depth=1 -b dev https://github.com/ivankra/ghostty.git /src
 
