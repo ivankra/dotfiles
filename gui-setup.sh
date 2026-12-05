@@ -806,6 +806,14 @@ elif [[ -x ~/.config/theme/setup.sh ]]; then
   ~/.config/theme/setup.sh
 fi
 
+# nvim (not vim) gets tokyonight-moon under dracula-dark: save it as nvim's
+# sticky :colorscheme, which the theme's setup.sh above has just deleted
+if [[ ~/.config/theme -ef themes/dracula-dark ]]; then
+  nvim_state="${XDG_STATE_HOME:-$HOME/.local/state}/nvim"
+  mkdir -p "$nvim_state"
+  printf '%s\n' tokyonight-moon dark >"$nvim_state/colorscheme"
+fi
+
 # }}}
 # Password-less login keyring when autologin is enabled {{{
 # To avoid annoying password prompts to unlock/create keyring.
