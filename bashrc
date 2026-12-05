@@ -295,21 +295,6 @@ if [[ -z "$LS_COLORS" ]] && hash dircolors >/dev/null 2>&1; then
   eval "$(dircolors -b)"
 fi
 
-# Unless its hook is in already (login profile, or bashrc re-sourced): vte.sh
-# would add it again (bash: PROMPT_COMMAND, zsh: precmd_functions)
-if [[ -n "$VTE_VERSION" && "${PROMPT_COMMAND[*]}${precmd_functions[*]}" != *__vte_* ]]; then
-  if [[ -f /etc/profile.d/vte.sh ]]; then
-    source /etc/profile.d/vte.sh
-  elif [[ -f /etc/profile.d/vte-2.91.sh ]]; then
-    source /etc/profile.d/vte-2.91.sh
-  fi
-fi
-
-# Workaround to disable "Command complete" notifications in ptyxis
-if [[ -n $PTYXIS_PROFILE ]]; then
-  __vte_termprop_signal() { :; }
-fi
-
 if [[ -n "$BASH_VERSION" ]]; then
   if [[ "$OSTYPE" == darwin* ]]; then
     # Homebrew bash-completion@2 needs bash 4.2+, v1 (bash-completion) for 3.2
