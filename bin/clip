@@ -1,0 +1,341 @@
+#!/usr/bin/env python3
+"""Copy to or paste from the clipboard, on Wayland, X11 or macOS.
+
+  cmd | clip      copy stdin
+  clip            paste to stdout
+  clip FILE       copy FILE if it exists, else paste into it
+  clip -a         every type on the clipboard, as JSON
+  clip -m [STAT]  stats of the numbers on the clipboard, or just STAT (e.g. sum)
+
+-i/-o force copy/paste. For FILE, the type is guessed from its extension
+unless -t is given (text files stay plain text).
+
+Uses wl-copy/wl-paste on Wayland, else xclip, else xsel (text only) on X11.
+On macOS, pbcopy/pbpaste for text and NSPasteboard via osascript for other
+types; -t also takes UTIs (public.png), which -a lists instead of MIME types.
+"""
+
+import argparse, json, mimetypes, os, re, shutil, stat, statistics, subprocess, sys, tempfile
+from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, Inexact, localcontext
+
+# Decimal numbers, not digits in words or versions: v2, x86, 12abc, 1.2.3.
+NUMBER = re.compile(r"(?<![\w.])[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:[eE][-+]?\d+)?(?!\w|\.\d)")
+
+# X11 bookkeeping targets, not clipboard contents.
+META = {"TARGETS", "TIMESTAMP", "MULTIPLE", "DELETE", "INCR", "SAVE_TARGETS"}
+
+# macOS: MIME type -> UTI; other types are passed through as UTIs.
+UTI = {
+    "text/plain": "public.utf8-plain-text",
+    "text/html": "public.html",
+    "text/rtf": "public.rtf",
+    "application/rtf": "public.rtf",
+    "image/png": "public.png",
+    "image/jpeg": "public.jpeg",
+    "image/tiff": "public.tiff",
+    "image/gif": "com.compuserve.gif",
+    "application/pdf": "com.adobe.pdf",
+}
+
+# macOS: NSPasteboard via JXA (osascript -l JavaScript), for what pbcopy and
+# pbpaste can't do. Data goes through stdin/stdout as with the other tools;
+# $.exit stops osascript from printing run()'s result after the data.
+JXA = {
+    "types": "ObjC.import('AppKit');"
+    "function run() { var t = $.NSPasteboard.generalPasteboard.types;"
+    " return t.isNil() ? '' : ObjC.deepUnwrap(t).join('\\n') }",
+    "paste": "ObjC.import('AppKit'); ObjC.import('stdlib');"
+    "function run(a) { var d = $.NSPasteboard.generalPasteboard.dataForType(a[0]);"
+    " if (d.isNil()) throw 'nothing of type ' + a[0];"
+    " $.NSFileHandle.fileHandleWithStandardOutput.writeData(d); $.exit(0) }",
+    "copy": "ObjC.import('AppKit'); ObjC.import('stdlib');"
+    "function run(a) { var p = $.NSPasteboard.generalPasteboard;"
+    " var d = $.NSFileHandle.fileHandleWithStandardInput.readDataToEndOfFile;"
+    " p.clearContents; if (!p.setDataForType(d, a[0])) throw 'cannot copy as ' + a[0];"
+    " $.exit(0) }",
+}
+
+
+def detect():
+    have = shutil.which
+    if sys.platform == "darwin":
+        return "pb"  # not XQuartz's DISPLAY: X11's clipboard isn't the Mac's
+    if os.environ.get("WAYLAND_DISPLAY") and have("wl-copy") and have("wl-paste"):
+        return "wl"
+    if os.environ.get("DISPLAY") and have("xclip"):
+        return "xclip"
+    if os.environ.get("DISPLAY") and have("xsel"):
+        return "xsel"
+    if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
+        sys.exit("clip: no display: DISPLAY and WAYLAND_DISPLAY are unset")
+    sys.exit("clip: no clipboard tool found: install wl-clipboard or xclip")
+
+
+def command(tool, action, primary=False, mime=None):
+    """argv for action "copy", "paste" or "types" (list the clipboard's types)."""
+    if tool == "wl":
+        argv = {"copy": ["wl-copy"], "paste": ["wl-paste", "-n"], "types": ["wl-paste", "-l"]}[
+            action
+        ]
+        return argv + ["-p"] * primary + ["-t", mime] * bool(mime)
+    if tool == "xclip":
+        if action == "types":
+            mime = "TARGETS"
+        sel = "primary" if primary else "clipboard"
+        return ["xclip", "-selection", sel, "-i" if action == "copy" else "-o"] + [
+            "-t",
+            mime,
+        ] * bool(mime)
+    if tool == "xsel":
+        return ["xsel", "-p" if primary else "-b", "-i" if action == "copy" else "-o"]
+    if action == "types" or mime:
+        argv = ["osascript", "-l", "JavaScript", "-e", JXA[action]]
+        return argv + [UTI.get(mime, mime)] * bool(mime)
+    # pbcopy/pbpaste mangle non-ASCII text unless LANG is UTF-8 (ssh, launchd)
+    return ["env", "LANG=en_US.UTF-8", "pbcopy" if action == "copy" else "pbpaste"]
+
+
+def copy(argv, src=None):
+    # Copy tools leave a background process serving the clipboard, holding
+    # our stderr open; a temp file shows its errors without waiting on it.
+    with tempfile.TemporaryFile() as err:
+        rc = subprocess.run(argv, stdin=src, stdout=subprocess.DEVNULL, stderr=err).returncode
+        err.seek(0)
+        sys.stderr.buffer.write(err.read())
+    return rc
+
+
+def dump(tool, primary):
+    """Print {type: text, or {"bytes": n} for binary} as JSON."""
+    if tool == "xsel":
+        mimes = ["text/plain"]  # can't list types
+    else:
+        try:
+            r = subprocess.run(command(tool, "types", primary), capture_output=True, timeout=5)
+        except subprocess.TimeoutExpired:
+            sys.exit("clip: timed out listing the clipboard's types")
+        if r.returncode:
+            sys.stderr.buffer.write(r.stderr)
+            return r.returncode
+        mimes = [m for m in r.stdout.decode().split() if m not in META]
+    out = {}
+    for mime in mimes:
+        argv = command(tool, "paste", primary, None if tool == "xsel" else mime)
+        try:
+            r = subprocess.run(argv, capture_output=True, timeout=5)
+        except subprocess.TimeoutExpired:
+            out[mime] = {"error": "timeout"}
+            continue
+        if r.returncode:
+            out[mime] = {"error": r.stderr.decode(errors="replace").strip()}
+            continue
+        try:
+            out[mime] = r.stdout.decode()
+        except UnicodeDecodeError:
+            out[mime] = {"bytes": len(r.stdout)}
+    print(json.dumps(out, indent=2, ensure_ascii=False))
+    return 0
+
+
+STATS = "count,sum,mean,geomean,min,p25,median,p75,p90,p99,max,stdev"
+# Stats undefined for some inputs: skipped in the full list, an error when asked for.
+NEEDS = {
+    "stdev": "at least 2 numbers",
+    "geomean": "positive numbers",
+}
+
+
+def math(tool, primary, which):
+    """Print stats of every number on the clipboard, exactly (Decimal).
+
+    which: comma-separated stat names (any pNN works); one name prints a bare value.
+    """
+    names = [n.strip() for n in (which or STATS).split(",")]
+    for name in names:
+        if name not in STATS.split(",") + ["avg"] and not re.fullmatch(
+            r"p(100|\d{1,2}(\.\d+)?)", name
+        ):
+            sys.exit(f"clip: unknown stat {name!r}: use {STATS}, avg or pNN")
+    r = subprocess.run(command(tool, "paste", primary), stdout=subprocess.PIPE)
+    if r.returncode:
+        return r.returncode
+    # Decimal() parses exactly. Exact results need as many digits as the numbers
+    # span (1e100 + 1e-100 needs 201), plus some for carries and percentiles, up
+    # to a cap; past it, results are rounded and say so. mean/stdev get 28 digits
+    # (they rarely terminate).
+    nums = sorted(Decimal(m) for m in NUMBER.findall(r.stdout.decode(errors="replace")))
+    if not nums:
+        sys.exit("clip: no numbers on the clipboard")
+    span = max(x.adjusted() for x in nums) - min(x.as_tuple().exponent for x in nums) + 1
+    prec = min(max(span + len(str(len(nums))) + 10, 28), 100_000)
+    exact = Context(prec=prec, Emax=MAX_EMAX, Emin=MIN_EMIN)
+    approx = Context(prec=28, Emax=MAX_EMAX, Emin=MIN_EMIN)
+
+    def pct(p):  # linear interpolation between closest ranks
+        k = (len(nums) - 1) * Decimal(p) / 100
+        lo = int(k)
+        hi = min(lo + 1, len(nums) - 1)
+        return nums[lo] + (nums[hi] - nums[lo]) * (k - lo)
+
+    def value(name):
+        if name == "count":
+            return len(nums)
+        if name == "sum":
+            return sum(nums)
+        if name in ("mean", "avg"):
+            return approx.divide(sum(nums), len(nums))
+        if name == "geomean" and nums[0] > 0:
+            with localcontext(approx):
+                return (sum(x.ln() for x in nums) / len(nums)).exp()
+        if name == "stdev" and len(nums) > 1:
+            with localcontext(approx):
+                return statistics.stdev(nums)
+        if name in NEEDS:
+            return None
+        if name == "min":
+            return nums[0]
+        if name == "max":
+            return nums[-1]
+        if name == "median":
+            return pct(50)
+        return pct(name[1:])
+
+    values = []
+    with localcontext(exact) as ctx:
+        for name in names:
+            ctx.clear_flags()
+            values.append((name, value(name)))
+            if ctx.flags[Inexact]:
+                print(f"clip: {name} is rounded to {prec} digits", file=sys.stderr)
+    if which:  # asked for explicitly: fail before printing anything
+        for name, v in values:
+            if v is None:
+                sys.exit(f"clip: {name} needs {NEEDS[name]}")
+    for name, v in values:
+        if v is None:
+            continue
+        if not isinstance(v, int):
+            v = v.normalize(exact)
+            # Plain digits, but 1E+1000000 rather than a million zeros.
+            v = format(v, "f") if abs(v.as_tuple().exponent) <= 30 else str(v)
+        print(v if len(names) == 1 else f"{name:<8}{v}")
+    return 0
+
+
+def stdin_has_data():
+    """True for a pipe, file or socket; false for a terminal or /dev/null."""
+    try:
+        mode = os.fstat(0).st_mode
+    except OSError:
+        return False
+    return stat.S_ISFIFO(mode) or stat.S_ISREG(mode) or stat.S_ISSOCK(mode)
+
+
+def paste_to(argv, path):
+    # Read first, so a failed paste leaves no empty or truncated file.
+    r = subprocess.run(argv, stdout=subprocess.PIPE)
+    if r.returncode:
+        return r.returncode
+    path = os.path.realpath(path)  # replace a link's target, not the link
+    try:
+        st = os.stat(path)
+    except FileNotFoundError:
+        st = None
+    if st and not stat.S_ISREG(st.st_mode):  # e.g. /dev/stdout, a fifo
+        with open(path, "wb") as out:
+            out.write(r.stdout)
+        return 0
+    # Write a temp file and rename it over the file, so a failed write (disk
+    # full, size limit) leaves the original as it was.
+    fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".clip-")
+    try:
+        with os.fdopen(fd, "wb") as out:
+            out.write(r.stdout)
+        if st:
+            mode = stat.S_IMODE(st.st_mode)
+        else:
+            umask = os.umask(0)
+            os.umask(umask)
+            mode = 0o666 & ~umask
+        os.chmod(tmp, mode)
+        os.replace(tmp, path)
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except OSError:
+            pass
+        raise
+    return 0
+
+
+def main():
+    p = argparse.ArgumentParser(
+        description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter
+    )
+    mode = p.add_mutually_exclusive_group()
+    mode.add_argument("-i", "--copy", action="store_true", help="copy (default if stdin is piped)")
+    mode.add_argument("-o", "--paste", action="store_true", help="paste")
+    mode.add_argument(
+        "-a", "--all", action="store_true", help="print every type on the clipboard as JSON"
+    )
+    p.add_argument(
+        "-p", "--primary", action="store_true", help="use the primary selection (middle click)"
+    )
+    p.add_argument(
+        "-t", "--type", metavar="MIME", help="copy or paste as this type, e.g. image/png"
+    )
+    mode.add_argument(
+        "-m",
+        "--math",
+        nargs="?",
+        const="",
+        metavar="STAT",
+        help="print stats of the numbers on the clipboard; STAT picks some, e.g. sum or mean,p95",
+    )
+    p.add_argument("file", nargs="?", help="file to copy, or to paste into")
+    args = p.parse_args()
+
+    if args.math is not None and (args.file or args.type):
+        p.error("-m takes no FILE or -t")
+    tool = detect()
+    if args.primary and tool == "pb":
+        sys.exit("clip: macOS has no primary selection")
+    if args.math is not None:
+        return math(tool, args.primary, args.math)
+    if args.all:
+        if args.file:
+            p.error("-a takes no FILE")
+        return dump(tool, args.primary)
+    mime = args.type
+    if args.file and not mime:
+        guess = mimetypes.guess_type(args.file)[0]
+        mime = None if not guess or guess.startswith("text/") else guess
+    if mime and tool == "xsel":
+        sys.exit(f"clip: type {mime} needs wl-clipboard or xclip (using xsel)")
+
+    if args.copy or args.paste:
+        copying = args.copy
+    elif args.file:
+        copying = os.path.exists(args.file)
+    else:
+        copying = stdin_has_data()
+
+    if copying:
+        if not args.file:
+            return copy(command(tool, "copy", args.primary, mime))
+        try:
+            with open(args.file, "rb") as src:
+                return copy(command(tool, "copy", args.primary, mime), src)
+        except OSError as e:
+            sys.exit(f"clip: {e}")
+    argv = command(tool, "paste", args.primary, mime)
+    if not args.file:
+        return subprocess.run(argv).returncode
+    try:
+        return paste_to(argv, args.file)
+    except OSError as e:
+        sys.exit(f"clip: {e}")
+
+
+if __name__ == "__main__":
+    sys.exit(main())
