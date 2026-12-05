@@ -2,15 +2,28 @@ source ~/.dotfiles/bashrc    # env, PATH, aliases, misc stuff shared with bash
 
 setopt AUTO_CD               # `dir` alone cds into it, as bash's autocd
 setopt AUTO_PUSHD            # cd remembers dirs: `cd -<Tab>`, `dirs -v`, `cd +N`
+setopt COMBINING_CHARS       # macOS's decomposed (NFD) file names display right
 setopt GLOB_STAR_SHORT       # **.py recurses, as bash's globstar
 setopt INTERACTIVE_COMMENTS  # allow `cmd  # comment` at the prompt
+setopt MAGIC_EQUAL_SUBST     # ~ expands after = in args: make PREFIX=~/x, as bash
 setopt NO_BEEP
+setopt NO_NOMATCH            # pass through unmatched globs like bash
 setopt NO_FLOW_CONTROL       # Ctrl-S/Ctrl-Q don't freeze the prompt; Ctrl-S searches forward
 setopt PUSHD_IGNORE_DUPS     # revisiting a dir moves it to the top, no duplicates
 
 autoload -Uz add-zsh-hook
 
 # History {{{
+
+setopt EXTENDED_HISTORY      # save timestamps
+setopt INC_APPEND_HISTORY    # write each command right away, not on exit
+setopt HIST_IGNORE_SPACE     # skip commands starting with a space
+setopt HIST_IGNORE_DUPS      # do not save consecutive repeats
+setopt HIST_FIND_NO_DUPS     # Up/Ctrl-R skip duplicates
+setopt HIST_REDUCE_BLANKS    # save `a   b` as `a b`
+setopt HIST_VERIFY           # !-expansions are shown for editing, not run
+
+HISTORY_IGNORE='(bg|fg|clear|ls|pwd|history|exit)'  # as bash's HISTIGNORE
 
 # ~/.history/zsh.YYYYMM, appended after each command, as bash's bash.YYYYMM
 # (bashrc); erasedups.py moves an old single ~/.history/zsh there. As
@@ -61,14 +74,6 @@ if (( ! ${+__zshrc_history_loaded} )); then
     }
   fi
 fi
-HISTORY_IGNORE='(bg|fg|clear|ls|pwd|history|exit)'  # as bash's HISTIGNORE
-setopt EXTENDED_HISTORY      # save timestamps
-setopt INC_APPEND_HISTORY    # write each command right away, not on exit
-setopt HIST_IGNORE_SPACE     # skip commands starting with a space
-setopt HIST_IGNORE_DUPS      # do not save consecutive repeats
-setopt HIST_FIND_NO_DUPS     # Up/Ctrl-R skip duplicates
-setopt HIST_REDUCE_BLANKS
-setopt HIST_VERIFY           # !-expansions are shown for editing, not run
 
 # }}}
 
