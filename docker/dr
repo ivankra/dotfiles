@@ -4,10 +4,14 @@ import os
 import re
 import shlex
 import shutil
+import stat
 import subprocess
 import sys
 import time
 from pathlib import Path
+
+GIT_MODES = ("ro", "rw", "none")
+
 
 def parse_args(argv):
     """Parse wrapper args, then attach the split `run`, image, and image-arg sections."""
@@ -24,9 +28,10 @@ def parse_args(argv):
         help="Exec into a running container instead of starting one: "
              "a container name/id, or nothing (one started from this dir; asks if several)")
     parser.add_argument(
-        "--git", choices=("ro", "rw"), default="ro",
-        help="How to mount ./.git: ro (default; plus a throwaway .git/worktrees "
-             "so detached `git worktree add` works) or rw")
+        "--git", choices=GIT_MODES,
+        help="How to mount ./.git: ro (plus a throwaway .git/worktrees so detached "
+             "`git worktree add` works), rw, or none (hidden: git sees no repo). "
+             "Default: `git config dr.git`, else ro")
     own_flags = {opt for action in parser._actions for opt in action.option_strings
                  if opt.startswith("--") or opt == "-j"}
     own_argv, run_args, image, image_args = split_args(argv, own_flags)
@@ -261,6 +266,56 @@ def print_completion(words):
             print(item)
 
 
+def default_git_mode(pwd):
+    """`git config dr.git` (repo config, then ~/.gitconfig etc.), else ro. The flag overrides it."""
+    result = subprocess.run(
+        ["git", "-C", str(pwd), "config", "--get", "dr.git"],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=False)
+    if result.returncode == 1:  # not set
+        return "ro"
+    if result.returncode != 0:
+        sys.exit(f"dr: can't read dr.git from git config: {result.stderr.strip()}")
+    mode = result.stdout.strip()
+    if mode not in GIT_MODES:
+        sys.exit(f"dr: bad dr.git value {mode!r} in git config (want {', '.join(GIT_MODES)})")
+    return mode
+
+
+def empty_dir():
+    """An empty dir to bind-mount read-only over something to hide. In shared /tmp another
+    user could pre-create the path with, say, a planted .git: insist it's all ours."""
+    base = Path(os.environ.get("XDG_RUNTIME_DIR") or f"/tmp/dr-{os.getuid()}")
+    path = base / "dr-empty"
+    base.mkdir(0o700, exist_ok=True)
+    path.mkdir(0o555, exist_ok=True)
+    for p in (base, path):
+        st = p.lstat()
+        if not stat.S_ISDIR(st.st_mode) or st.st_uid != os.getuid() or st.st_mode & 0o022:
+            sys.exit(f"dr: {p} should be our own dir, writable only by us")
+    if any(path.iterdir()):
+        sys.exit(f"dr: {path} should be empty")
+    return path
+
+
+def git_mount_args(git_dir, mode):
+    """Container args that apply `--git` mode to ./.git (a repo dir, or a worktree/submodule gitfile)."""
+    if mode == "none":
+        # Shadow .git with something git doesn't recognise as a repo, so discovery finds
+        # nothing: an empty dir for a dir, a char device for a gitfile.
+        src = empty_dir() if git_dir.is_dir() else "/dev/null"
+        return ["-v", f"{src}:{git_dir}:ro"]
+    if mode == "ro" and git_dir.is_dir():
+        # Nothing in the host .git is writable. Worktree admin dirs (HEAD, index) go to a
+        # container-private tmpfs that also hides the host's own worktree metadata (their
+        # commondir/gitdir files could otherwise be repointed at an agent-controlled config);
+        # notmpcopyup, or podman pre-fills the tmpfs with what it covers.
+        # The mountpoint has to exist on the host: the ro parent mount can't create it.
+        worktrees = git_dir / "worktrees"
+        worktrees.mkdir(exist_ok=True)
+        return ["-v", f"{git_dir}:{git_dir}:ro", "--tmpfs", f"{worktrees}:notmpcopyup"]
+    return []
+
+
 def ensure_volume_dirs(run_args):
     """Create missing host dirs for bind mounts; named volumes (no "/") are left to the engine."""
     i = 0
@@ -294,6 +349,7 @@ def main():
         return
     pwd = Path.cwd()
     docker = get_docker_command()
+    git_mode = args.git or default_git_mode(pwd)  # before any build; checked even with no ./.git
 
     def slug(s):
         s = re.sub(r"[^a-z0-9_-]+", "-", s.lower())
@@ -319,14 +375,8 @@ def main():
     cmd = [docker, "run", "--rm", "-it", "--name", name,
            "--label", f"dr.dir={pwd}", "-v", f"{pwd}:{pwd}"]
     git_dir = pwd / ".git"
-    if git_dir.is_dir() and args.git == "ro":
-        # Nothing in the host .git is writable. Worktree admin dirs (HEAD, index) go to a
-        # container-private tmpfs that also hides the host's own worktree metadata (their
-        # commondir/gitdir files could otherwise be repointed at an agent-controlled config).
-        # The mountpoint has to exist on the host: the ro parent mount can't create it.
-        worktrees = git_dir / "worktrees"
-        worktrees.mkdir(exist_ok=True)
-        cmd += ["-v", f"{git_dir}:{git_dir}:ro", "--tmpfs", str(worktrees)]
+    if git_dir.exists():
+        cmd += git_mount_args(git_dir, git_mode)
     cmd += ["-w", str(pwd)]
     ensure_volume_dirs(args.run_args)
     cmd += args.run_args
