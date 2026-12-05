@@ -28,6 +28,8 @@ return {
             cpp = { glyph = "" },
             css = { glyph = "" },
             yaml = { glyph = "" },
+            -- Jsonnet (.jsonnet, .libsonnet): json's glyph, not its own
+            jsonnet = { glyph = "󰘦" },
             -- ```console code blocks (render-markdown looks the language up
             -- as a filetype): devicons' terminal, sh's color
             console = { glyph = "", hl = "MiniIconsGrey" },
