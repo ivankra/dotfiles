@@ -1,0 +1,92 @@
+#!/bin/bash
+# Deletes files listed on stdin, one path per line, as rm: -r for directories,
+# -f to ignore missing ones. Asks before each one unless -f; as with rm, the
+# last of -i and -f wins.
+
+dry=
+interactive=1
+zero=
+usage=
+rmopts=()
+for arg; do
+  case "$arg" in
+    --dry-run) dry=1;;
+    --interactive) interactive=1;;
+    --null) zero=1;;
+    --recursive) rmopts+=(-r);;
+    --force) rmopts+=(-f); interactive=;;
+    -?*)  # short options, also combined: -rf
+      for (( i = 1; i < ${#arg}; i++ )); do
+        case "${arg:i:1}" in
+          n) dry=1;;
+          i) interactive=1;;
+          0) zero=1;;
+          r|R) rmopts+=(-r);;
+          f) rmopts+=(-f); interactive=;;
+          *) usage=1;;
+        esac
+      done;;
+    *) usage=1;;
+  esac
+done
+
+if [[ -t 0 || -n "$usage" ]]; then
+  echo "Usage: <command> | $(basename "$0") [-rfin0]" >&2
+  echo "Deletes files listed on stdin, one per line, as rm" >&2
+  echo "  -r, -R, --recursive  delete directories and their contents" >&2
+  echo "  -f, --force          ignore nonexistent files, never ask" >&2
+  echo "  -i, --interactive    ask before each deletion, the default (answers read from" >&2
+  echo "                       the terminal)" >&2
+  echo "  -n, --dry-run        only print what would be deleted" >&2
+  echo "  -0, --null           paths are separated by NUL bytes, e.g. from find -print0" >&2
+  exit 1
+fi
+
+if [[ -n "$interactive" && -z "$dry" ]] && ! { exec 3</dev/tty; } 2>/dev/null; then
+  echo "$(basename "$0"): no terminal to ask on, use -f to delete without asking" >&2
+  exit 1
+fi
+
+# read drops NUL bytes, which would join NUL-separated paths into another
+# path: without -0, turn them into \1 to refuse lines that had them.
+if [[ -n "$zero" ]]; then
+  delim=
+else
+  delim=$'\n'
+  exec < <(LC_ALL=C tr '\0' '\1')
+fi
+
+status=0
+while IFS= read -r -d "$delim" path || [[ -n "$path" ]]; do
+  if [[ -z "$path" ]]; then
+    continue
+  fi
+  if [[ -z "$zero" && "$path" == *$'\1'* ]]; then
+    echo "$(basename "$0"): NUL byte in input, use -0 for NUL-separated paths" >&2
+    exit 1
+  fi
+  # Skip the root dir however spelled (//, /.., a symlink to /): -ef compares
+  # device and inode after following links.
+  if [[ "$path" -ef / ]]; then
+    echo "$(basename "$0"): skipping root dir: $path" >&2
+    continue
+  fi
+  if [[ -n "$dry" ]]; then
+    echo "would remove $path"
+    continue
+  fi
+  if [[ -n "$interactive" ]]; then
+    printf 'remove %s? ' "$path" >&2
+    if ! read -r -u 3 answer; then
+      echo >&2
+      echo "$(basename "$0"): aborted" >&2
+      exit 1
+    fi
+    if [[ "$answer" != [yY]* ]]; then
+      continue
+    fi
+  fi
+  echo "removing $path"
+  rm "${rmopts[@]}" -- "$path" || status=1
+done
+exit $status
