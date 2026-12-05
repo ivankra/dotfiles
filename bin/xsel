@@ -1,0 +1,42 @@
+#!/bin/bash
+# xsel-compatible wrapper over xclip
+# Workaround for GTK4 bug X11: hangs reading xsel's 4000-byte INCR chunks
+set -eu
+
+# Run the real xsel: the first one on PATH that isn't this script.
+real_xsel() {
+    for p in $(which -a xsel); do [[ $p -ef $0 ]] || exec "$p" "$@"; done
+    echo "xsel: real xsel not found" >&2; exit 1
+}
+command -v xclip >/dev/null || real_xsel "$@"
+
+sel=primary in='' out=''
+for a in "$@"; do
+    case $a in
+        --primary) sel=primary ;;
+        --secondary) sel=secondary ;;
+        --clipboard) sel=clipboard ;;
+        --input) in=1 ;;
+        --output) out=1 ;;
+        -[psbio]*)
+            for ((i = 1; i < ${#a}; i++)); do
+                case ${a:i:1} in
+                    p) sel=primary ;; s) sel=secondary ;; b) sel=clipboard ;;
+                    i) in=1 ;; o) out=1 ;;
+                    *) real_xsel "$@" ;;
+                esac
+            done ;;
+        *) real_xsel "$@" ;;
+    esac
+done
+
+# No -i/-o: like xsel, decide from whether stdin/stdout are terminals.
+if [[ -z $in$out ]]; then
+    [[ -t 0 ]] || in=1
+    [[ -t 1 ]] || out=1
+fi
+[[ -n $in ]] || real_xsel "$@"
+
+[[ -n $out ]] && (real_xsel --"$sel" --output)
+# Detach the background xclip so callers capturing output don't hang.
+exec xclip -selection "$sel" -in >/dev/null 2>&1
