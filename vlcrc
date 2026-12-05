@@ -1,14 +1,26 @@
-[qt4]
+[qt]
 qt-notification=0
 qt-recentplay=0
 qt-continue=0
 qt-privacy-ask=0
 qt-bgcone=0
+qt-max-volume=200
+qt-minimal-view=1
+qt-system-tray=0
 
 [core]
 random=1
-loop=1
+repeat=1
+one-instance=0
+one-instance-when-started-from-file=0
+playlist-enqueue=0
 key-leave-fullscreen=
 key-quit=Esc
+key-jump+medium=Up	Ctrl+Right
+key-jump-medium=Down	Ctrl+Left
+key-nav-up=
+key-nav-down=
+medium-jump-size=60
 input-fast-seek=1
+video-title-show=0
 metadata-network-access=0
