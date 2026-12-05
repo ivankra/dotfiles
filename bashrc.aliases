@@ -37,14 +37,16 @@ alias nvimdiff='nvim -d'
 alias octave='octave -q'
 alias parallel='parallel --will-cite'
 alias qvimdiff='qvim -- -d'
-alias rm='rm -i'
 alias sqlite3='sqlite3 -header -column'
 alias susl='sort | uniq -c | sort -nr | less'
 alias venv='python -m venv'
 alias virt-manager='GDK_SCALE=1 virt-manager'
+alias xavg='clip --math=avg'
+alias xsum='clip --math=sum'
 
 if [[ "$EDITOR" == nvim ]]; then
   alias n=nvim
+  alias vi=nvim
 fi
 
 # Alias name=cmd when name doesn't exist and cmd exists
@@ -72,7 +74,6 @@ __maybe_alias o=xdg-open  # e.g. `o ./some.pdf` to open in browser/reader
 __maybe_alias py=python3; __maybe_alias py=ipython3
 __maybe_alias python=python3
 __maybe_alias route=/sbin/route
-__maybe_alias speedify_cli=/usr/share/speedify/speedify_cli
 __maybe_alias sysctl=/sbin/sysctl
 __maybe_alias t=tmux
 __maybe_alias zfs=/sbin/zfs
@@ -93,6 +94,14 @@ mcd() { mkdir -p -- "$1" && cd -- "$1" || return; }  # mkdir and cd
 date() { command date "${@:--R}"; }  # default format if no args
 ts() { command ts "${@:-%.T}"; }
 alias tsd='ts "%Y-%m-%d %.T"'
+
+# GNU rm (Linux): also refuse mount points (it refuses / by default).
+# BSD/macOS rm has no such flag, refuses / on its own.
+if [[ "$OSTYPE" == linux* ]]; then
+  alias rm='rm -i --preserve-root=all'
+else
+  alias rm='rm -i'
+fi
 
 if [[ "$OSTYPE" == darwin* ]]; then
   export BASH_SILENCE_DEPRECATION_WARNING=1
