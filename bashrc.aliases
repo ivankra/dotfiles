@@ -104,7 +104,6 @@ else
 fi
 
 if [[ "$OSTYPE" == darwin* ]]; then
-  export BASH_SILENCE_DEPRECATION_WARNING=1
   alias ls='ls --color=auto'  # macOS 13+, we target the latest 1-2 releases
   function rsync {
     # Mac's stock /usr/bin/rsync doesn't have --info (rsync 3.1+).
