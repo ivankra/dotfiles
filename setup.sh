@@ -193,7 +193,11 @@ link_or_copy() {
   fi
 
   if [[ "$op" == "copy" ]]; then
-    if realpath -- "$dst_dir" | grep -q dotfiles; then
+    # Copying into the repo (a dst dir that is a symlink into it) would edit it
+    local repo_real dst_real
+    repo_real=$(cd ~/.dotfiles && pwd -P)
+    dst_real=$(cd "$dst_dir" && pwd -P)
+    if [[ "$dst_real/" == "$repo_real/"* ]]; then
       echo "Error: $dst_dir is symlinking inside ~/.dotfiles/"
       exit 1
     fi
@@ -490,7 +494,7 @@ fi
 
 # ~/.vim for pre-9.2 vim {{{
 
-vim_version=$(vim --version 2>/dev/null | sed -ne '1s/^VIM - Vi IMproved \([0-9.]*\).*/\1/p')
+vim_version=$(vim --version 2>/dev/null | sed -ne '1s/^VIM - Vi IMproved \([0-9.]*\).*/\1/p' || true)
 if [[ -n "$vim_version" ]] &&
    [[ "$(printf '%s\n9.2\n' "$vim_version" | sort -V | head -1)" != "9.2" ]]; then
   remove_ln ~/.config/vim
@@ -741,6 +745,67 @@ fi
 if [[ -f ~/.dotfiles/.git/config ]] && hash git >/dev/null 2>&1 &&
    ! grep -q '^\[remote "github"\]' ~/.dotfiles/.git/config; then
   (set -x; git remote add -m master github https://github.com/ivankra/dotfiles.git)
+fi
+
+# }}}
+# Password-less login keyring when autologin is enabled {{{
+# To avoid annoying password prompts to unlock/create keyring.
+# If keyring already exists, it will be backed up and replaced
+# with an empty one.
+
+if [[ $UID != 0 && "$OSTYPE" != darwin* ]]; then
+  autologin_enabled=0
+  if grep -qsx "autologin-user=$USER" /etc/lightdm/lightdm.conf ||
+     { grep -qsx "AutomaticLoginEnable = true" /etc/gdm3/daemon.conf &&
+       grep -qsx "AutomaticLogin = $USER" /etc/gdm3/daemon.conf; }; then
+    autologin_enabled=1
+  fi
+
+  login_keyring="$HOME/.local/share/keyrings/login.keyring"
+  if (( autologin_enabled )) && [[ "$(head -c 9 "$login_keyring" 2>/dev/null)" != '[keyring]' ]]; then
+    keyring_dir="$(dirname "$login_keyring")"
+    mkdir -p "$keyring_dir"
+    chmod 700 "$keyring_dir"
+    if [[ -e "$login_keyring" ]]; then
+      backup_keyring="$login_keyring.$(date +%Y%m%d%H%M%S).bak"
+      mv -f "$login_keyring" "$backup_keyring"
+      echo "Backed up old login keyring: $login_keyring -> $backup_keyring"
+    fi
+    rm -f "$login_keyring"
+    cat >"$login_keyring" <<EOF
+[keyring]
+display-name=login
+ctime=$(date +%s)
+mtime=0
+lock-on-idle=false
+lock-timeout=0
+EOF
+    chmod 600 "$login_keyring"
+    # Without this apps get prompted to create a "Default keyring" instead
+    if [[ ! -s "$keyring_dir/default" ]]; then
+      echo login >"$keyring_dir/default"
+    fi
+    echo "Created password-less $login_keyring"
+  fi
+fi
+
+# }}}
+# Run gui-login.sh on every GUI login, gui-setup.sh on the first one {{{
+
+if [[ $UID != 0 && "$OSTYPE" != darwin* ]]; then
+  # Exec has no absolute path, so this is fine for /etc/skel too
+  setup_cp gui-login.desktop ~/.config/autostart/dotfiles-gui-login.desktop
+
+  # No desktop session yet, e.g. a new user or /etc/skel: gui-login.sh runs
+  # gui-setup.sh on the first GUI login. dconf db for GNOME/Cinnamon/MATE,
+  # Plasma and Xfce keep their settings elsewhere. gnome-initial-setup-done:
+  # GNOME's first-login wizard or gui-setup.sh already ran
+  if ! [[ -e ~/.config/dconf/user ||
+          -e ~/.config/gnome-initial-setup-done ||
+          -e ~/.config/plasma-org.kde.plasma.desktop-appletsrc ||
+          -e ~/.config/xfce4 ]]; then
+    setup_touch ~/.config/dotfiles-gui-setup-pending
+  fi
 fi
 
 # }}}
