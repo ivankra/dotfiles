@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Dotfiles GUI login setup
+Comment=~/.dotfiles/gui-login.sh, installed by ~/.dotfiles/setup.sh
+Exec=sh -c "exec ~/.dotfiles/gui-login.sh"
+NoDisplay=true
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-GNOME-AutoRestart=false

@@ -72,6 +72,9 @@ fi
 cd "$SCRIPT_DIR"
 mkdir -p ~/.config
 
+# Any run counts as the one gui-login.sh does on the first login (setup.sh)
+rm -f ~/.config/dotfiles-gui-setup-pending
+
 # Same checks as setup.sh --theme
 if [[ -n "$THEME" ]]; then
   if ! [[ "$THEME" =~ ^[a-z0-9][a-z0-9_.-]*$ && -d "themes/$THEME" ]]; then
@@ -218,7 +221,7 @@ if [[ -f ~/.config/user-dirs.dirs ]]; then
 fi
 
 # }}}
-# dconf {{{
+# dconf: load dconf.json with static settings {{{
 
 if [[ -z "$DBUS_SESSION_BUS_ADDRESS" ]]; then
   # Start dbus daemon if not running inside an existing GUI session
@@ -231,6 +234,9 @@ cat dconf.json | bin/json2dconf | dconf load /
 if grep -qs 'path="/apps/guake/"' /usr/share/glib-2.0/schemas/org.guake.gschema.xml; then
   sed 's|^  "org/guake/|  "apps/guake/|' dconf.json | bin/json2dconf | dconf load /
 fi
+
+# }}}
+# dconf: UI theme {{{
 
 for theme in Yaru Adwaita; do
   if [[ -d "/usr/share/themes/$theme" ]]; then
@@ -260,6 +266,9 @@ else
   dconf write /org/gnome/desktop/interface/color-scheme "'default'"
   dconf write /org/x/apps/portal/color-scheme "'default'"
 fi
+
+# }}}
+# dconf: fonts and scaling {{{
 
 interface_font="Noto Sans 9"
 doc_font="Noto Sans 11"
@@ -304,35 +313,10 @@ if [[ -d /usr/share/fonts/truetype/iosevka ]]; then
   dconf write /org/mate/desktop/interface/monospace-font-name "'$mono_font'"
 fi
 
-#  "org/cinnamon/desktop/background/picture-options": "'zoom'",
-#  "org/cinnamon/desktop/background/picture-uri": "'file:///usr/share/desktop-base/emerald-theme/wallpaper/gnome-background.xml'",
-#  "org/cinnamon/desktop/background/slideshow/delay": "15",
-#  "org/cinnamon/desktop/background/slideshow/image-source": "'xml:///usr/share/gnome-background-properties/pixels.xml'",
-#  "org/gnome/desktop/background/color-shading-type": "'solid'",
-#  "org/gnome/desktop/background/picture-options": "'zoom'",
-#  "org/gnome/desktop/background/picture-uri": "'file:///usr/share/backgrounds/gnome/dune-l.svg'",
-#  "org/gnome/desktop/background/picture-uri-dark": "'file:///usr/share/backgrounds/gnome/dune-d.svg'",
-#  "org/gnome/desktop/background/primary-color": "'#f7a957'",
-#  "org/gnome/desktop/background/secondary-color": "'#000000'",
-#  "org/mate/desktop/background/color-shading-type": "'vertical-gradient'",
-#  "org/mate/desktop/background/picture-filename": "'/usr/share/backgrounds/mate/nature/FreshFlower.jpg'",
-#  "org/mate/desktop/background/picture-options": "'zoom'",
-#  "org/mate/desktop/background/primary-color": "'rgb(88,145,188)'",
-#  "org/mate/desktop/background/secondary-color": "'rgb(60,143,37)'",
+# }}}
+# dconf: baremetal settings {{{
 
-virt="$(systemd-detect-virt || true)"
-if ! systemd-detect-virt -q || [[ "$virt" == "" ]]; then
-  virt="none"
-fi
-
-if [[ "$virt" == "apple" ]]; then  # Apple's Virtualizaton Framework
-  dconf write /org/cinnamon/desktop/peripherals/mouse/natural-scroll true
-  dconf write /org/gnome/desktop/peripherals/mouse/natural-scroll true
-else
-  dconf write /org/cinnamon/desktop/peripherals/mouse/natural-scroll false
-  dconf write /org/gnome/desktop/peripherals/mouse/natural-scroll false
-fi
-
+virt=$(systemd-detect-virt --vm 2>/dev/null) || virt=none
 if [[ "$virt" == "none" ]]; then
   # Turn off the screen when inactive for: 30 min
   dconf write /org/cinnamon/settings-daemon/plugins/power/sleep-display-ac 1800
@@ -352,7 +336,7 @@ if [[ "$virt" == "none" ]]; then
 fi
 
 # }}}
-# XKB dconf configuration {{{
+# dconf: XKB configuration {{{
 
 xkb_alt_shift=1    # handle Alt+Shift via XKB?
 xkb_super_space=1  # handle Super+Space via XKB?
@@ -422,7 +406,7 @@ else
 fi
 
 # }}}
-# Default apps {{{
+# mimeapps.py: default apps {{{
 
 python3 ./mimeapps.py
 
@@ -743,60 +727,6 @@ if [[ -f /usr/share/applications/guake.desktop && ! -f ~/.config/autostart/guake
 fi
 
 # }}}
-# nvim-qt launcher {{{
-
-# Launch nvim-qt through the qvim wrapper. The user copy shadows the system one
-nvim_qt_desktop="$HOME/.local/share/applications/nvim-qt.desktop"
-nvim_qt_system=
-for dir in /usr/local/share/applications /usr/share/applications; do
-  if [[ -f "$dir/nvim-qt.desktop" ]]; then
-    nvim_qt_system="$dir/nvim-qt.desktop"
-    break
-  fi
-done
-if [[ -n "$nvim_qt_system" ]]; then
-  mkdir -p "$(dirname "$nvim_qt_desktop")"
-  tmp=$(mktemp)
-  sed -e "s|^Exec=nvim-qt\\b|Exec=$HOME/.dotfiles/bin/qvim|" <"$nvim_qt_system" >"$tmp"
-  if ! cmp -s "$tmp" "$nvim_qt_desktop"; then
-    cat "$tmp" >"$nvim_qt_desktop"
-  fi
-  rm -f "$tmp"
-elif grep -qs '/\.dotfiles/bin/qvim' "$nvim_qt_desktop"; then
-  # nvim-qt got uninstalled, don't leave a launcher for it behind
-  rm -f "$nvim_qt_desktop"
-fi
-
-# }}}
-# IntelliJ launcher {{{
-
-# IntelliJ only draws its integrated title bar on X11 when it thinks it's
-# running under GNOME, which X-Cinnamon isn't. Toolbox names its launchers
-# jetbrains-idea-<uuid>.desktop and rewrites them on every update, so find them
-# by the binary they run
-idea_env=
-if [[ "${XDG_CURRENT_DESKTOP:-}" == X-* || -x /usr/bin/cinnamon-session ]]; then
-  idea_env='env XDG_CURRENT_DESKTOP=GNOME '
-fi
-for idea_desktop in ~/.local/share/applications/*.desktop ~/Desktop/*.desktop; do
-  if grep -qs '^Exec.*=.*intellij-idea/bin/idea' "$idea_desktop"; then
-    tmp=$(mktemp)  # avoid spurious sedXXXXXX files on desktop from sed -i
-    # Exec[en_US]= and the like too. The first "=" on the line ends the key.
-    # Drop whatever an earlier run prepended (incl. the old xdg-gnome-desktop
-    # wrapper), then prepend idea_env, if any
-    sed -e '/^Exec\(\[[^]]*\]\)\?=.*intellij-idea\/bin\/idea/ {
-      s|="[^"]*/xdg-gnome-desktop" |=|
-      s|=env XDG_CURRENT_DESKTOP=GNOME |=|
-      s|=|='"$idea_env"'|
-    }' <"$idea_desktop" >"$tmp"
-    if ! cmp -s "$tmp" "$idea_desktop"; then
-      cat "$tmp" >"$idea_desktop"
-    fi
-    rm -f "$tmp"
-  fi
-done
-
-# }}}
 # Theme setup {{{
 
 # A theme's setup.sh points ~/.config/theme at itself, then applies the theme
@@ -815,50 +745,15 @@ if [[ ~/.config/theme -ef themes/dracula-dark ]]; then
 fi
 
 # }}}
-# Password-less login keyring when autologin is enabled {{{
-# To avoid annoying password prompts to unlock/create keyring.
-# If keyring already exists, it will be backed up and replaced
-# with an empty one.
-
-autologin_enabled=0
-if grep -qsx "autologin-user=$USER" /etc/lightdm/lightdm.conf ||
-   { grep -qsx "AutomaticLoginEnable = true" /etc/gdm3/daemon.conf &&
-     grep -qsx "AutomaticLogin = $USER" /etc/gdm3/daemon.conf; }; then
-  autologin_enabled=1
-fi
-
-login_keyring="$HOME/.local/share/keyrings/login.keyring"
-if (( autologin_enabled )) && [[ "$(head -c 9 "$login_keyring" 2>/dev/null)" != '[keyring]' ]]; then
-  keyring_dir="$(dirname "$login_keyring")"
-  mkdir -p "$keyring_dir"
-  chmod 700 "$keyring_dir"
-  if [[ -e "$login_keyring" ]]; then
-    backup_keyring="$login_keyring.$(date +%Y%m%d%H%M%S).bak"
-    mv -f "$login_keyring" "$backup_keyring"
-    echo "Backed up old login keyring: $login_keyring -> $backup_keyring"
-  fi
-  rm -f "$login_keyring"
-  cat >"$login_keyring" <<EOF
-[keyring]
-display-name=login
-ctime=$(date +%s)
-mtime=0
-lock-on-idle=false
-lock-timeout=0
-EOF
-  chmod 600 "$login_keyring"
-  # Without this apps get prompted to create a "Default keyring" instead
-  if [[ ! -s "$keyring_dir/default" ]]; then
-    echo login >"$keyring_dir/default"
-  fi
-  echo "Created password-less $login_keyring"
-fi
-
-# }}}
 # Misc {{{
 
 rm -f ~/.face ~/.face.icon
 echo yes >~/.config/gnome-initial-setup-done
+
+# }}}
+# gui-login.sh: per-login GUI setup {{{
+
+./gui-login.sh || echo "Warning: gui-login.sh failed" >&2
 
 # }}}
 
