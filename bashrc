@@ -12,9 +12,37 @@ export LESS='-FRSXi'
 export LESSHISTFILE=-
 export PAGER=less
 
+# macOS/homebrew {{{
+
+# OSTYPE: bash, zsh; uname for others (dash)
+case "${OSTYPE:-$(uname -s)}" in
+  darwin*|Darwin)
+    export BASH_SILENCE_DEPRECATION_WARNING=1  # /bin/bash: "default shell is now zsh"
+    export HOMEBREW_NO_ANALYTICS=1
+    export HOMEBREW_VERIFY_ATTESTATIONS=1      # check provenance via gh
+
+    # Set HOMEBREW_PREFIX: ~/homebrew or /opt/homebrew,
+    # whichever exists and is readable by the current user.
+    # Setup:
+    # sudo dseditgroup -o create homebrew
+    # sudo dseditgroup -o edit -a "$USER" -t user homebrew
+    # sudo chgrp -R homebrew /opt/homebrew && sudo chmod -R g+rwX,o-rwx /opt/homebrew
+    if [ -n "${HOMEBREW_PREFIX:-}" ]; then  # already set
+      :
+    elif [ -d "$HOME/homebrew" ] && [ -r "$HOME/homebrew" ]; then
+      export HOMEBREW_PREFIX="$HOME/homebrew"
+    elif [ -d /opt/homebrew ] && [ -r /opt/homebrew ]; then
+      export HOMEBREW_PREFIX=/opt/homebrew
+    fi
+    ;;
+esac
+
+# }}}
+
 # Not bash/zsh: set up basic PATH with POSIX syntax and quit
 if [ -z "${BASH_VERSION:-}${ZSH_VERSION:-}" ]; then
-  for __dir in /bin /usr/bin /usr/local/bin /opt/homebrew/sbin /opt/homebrew/bin \
+  for __dir in /bin /usr/bin /usr/local/bin \
+               ${HOMEBREW_PREFIX:+"$HOMEBREW_PREFIX/sbin"} ${HOMEBREW_PREFIX:+"$HOMEBREW_PREFIX/bin"} \
                "$HOME/.dotfiles/bin" "$HOME/.iac/bin" "$HOME/.local/bin"; do
     case :$PATH: in
       *:"$__dir":*) ;;
@@ -82,7 +110,8 @@ __prepend_path() {
 
 # Set up PATH
 __path=
-for __dir in /bin /usr/bin /usr/local/bin /opt/homebrew/sbin /opt/homebrew/bin \
+for __dir in /bin /usr/bin /usr/local/bin \
+             ${HOMEBREW_PREFIX:+"$HOMEBREW_PREFIX/sbin"} ${HOMEBREW_PREFIX:+"$HOMEBREW_PREFIX/bin"} \
              ${CUDA_ROOT:+"$CUDA_ROOT/bin"} ${CONDA_ROOT:+"$CONDA_ROOT/bin"} \
              ${GOROOT:+"$GOROOT/bin"} "$GOPATH/bin" \
              ~/.dotfiles/bin ~/.iac/bin ~/.local/bin; do
@@ -298,8 +327,10 @@ fi
 if [[ -n "$BASH_VERSION" ]]; then
   if [[ "$OSTYPE" == darwin* ]]; then
     # Homebrew bash-completion@2 needs bash 4.2+, v1 (bash-completion) for 3.2
-    __p=${HOMEBREW_PREFIX:-/opt/homebrew}  # Apple Silicon only
-    if (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 402 )) &&
+    __p=$HOMEBREW_PREFIX  # empty without Homebrew (top of file)
+    if [[ -z "$__p" ]]; then
+      :
+    elif (( BASH_VERSINFO[0] * 100 + BASH_VERSINFO[1] >= 402 )) &&
        [[ -f "$__p/etc/profile.d/bash_completion.sh" ]]; then
       source "$__p/etc/profile.d/bash_completion.sh"
     elif [[ -f "$__p/etc/bash_completion" ]]; then
@@ -307,7 +338,7 @@ if [[ -n "$BASH_VERSION" ]]; then
     fi
     # __git_ps1 for PS1, unless bash-completion loaded it
     if ! declare -F __git_ps1 >/dev/null; then
-      for __f in "$__p/etc/bash_completion.d/git-prompt.sh" \
+      for __f in ${__p:+"$__p/etc/bash_completion.d/git-prompt.sh"} \
                  /Library/Developer/CommandLineTools/usr/share/git-core/git-prompt.sh \
                  /Applications/Xcode.app/Contents/Developer/usr/share/git-core/git-prompt.sh; do
         if [[ -f "$__f" ]]; then

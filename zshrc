@@ -117,8 +117,9 @@ unset -f __bind
 # Completion {{{
 
 # Homebrew's completions: `brew shellenv` would add them, bashrc sets PATH itself
-if [[ -d ${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions ]]; then
-  fpath=( ${HOMEBREW_PREFIX:-/opt/homebrew}/share/zsh/site-functions $fpath )
+# (HOMEBREW_PREFIX: bashrc, macOS only)
+if [[ -n $HOMEBREW_PREFIX && -d $HOMEBREW_PREFIX/share/zsh/site-functions ]]; then
+  fpath=( $HOMEBREW_PREFIX/share/zsh/site-functions $fpath )
 fi
 
 zmodload zsh/complist
@@ -154,7 +155,7 @@ unset __f
 
 # __git_ps1, which bash gets via bash-completion: first of these that exists
 __git_prompt=( /usr/lib/git-core/git-sh-prompt(N)
-               ${HOMEBREW_PREFIX:-/opt/homebrew}/etc/bash_completion.d/git-prompt.sh(N)
+               ${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/etc/bash_completion.d/git-prompt.sh(N)}
                /Library/Developer/CommandLineTools/usr/share/git-core/git-prompt.sh(N) )
 if (( $#__git_prompt )); then
   source $__git_prompt[1]
@@ -358,7 +359,7 @@ unset __f __fzf_init
 # zsh-autosuggestions: grey suggestion from history as you type, Right/End accepts it
 # zsh-syntax-highlighting: colors the command line as you type (keep last)
 for __p in zsh-autosuggestions zsh-syntax-highlighting; do
-  for __f in /usr/share/$__p/$__p.zsh(N) ${HOMEBREW_PREFIX:-/opt/homebrew}/share/$__p/$__p.zsh(N); do
+  for __f in /usr/share/$__p/$__p.zsh(N) ${HOMEBREW_PREFIX:+$HOMEBREW_PREFIX/share/$__p/$__p.zsh(N)}; do
     source $__f
     break
   done
