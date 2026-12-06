@@ -1,2 +1,42 @@
 #!/bin/bash
-exec /usr/bin/vinagre "$@"
+# Opens a VNC connection in the first installed client:
+# remmina, gnome-connections, tigervnc, vinagre, krdc.
+
+usage() {
+  echo "Usage: ${0##*/} [vnc://]HOST[:PORT][/]   (PORT: 5900 by default)"
+}
+
+case $1 in
+  -h|--help) usage; exit 0 ;;
+  ''|-*) usage >&2; exit 1 ;;
+esac
+
+# Strip vnc:// and trailing /, split off :PORT
+target=${1#vnc://}
+target=${target%/}
+if [[ $target =~ ^(.+):([0-9]+)$ ]]; then
+  host=${BASH_REMATCH[1]} port=${BASH_REMATCH[2]}
+else
+  host=$target port=5900
+fi
+url="vnc://$host:$port"
+
+if command -v remmina >/dev/null; then
+  cmd=(remmina -c "$url")
+elif command -v gnome-connections >/dev/null; then
+  cmd=(gnome-connections "$url")
+elif command -v xtigervncviewer >/dev/null; then
+  cmd=(xtigervncviewer "$host::$port")  # host::port, host:N is display N
+elif command -v vncviewer >/dev/null; then
+  cmd=(vncviewer "$host::$port")
+elif command -v vinagre >/dev/null; then
+  cmd=(vinagre "$url")
+elif command -v krdc >/dev/null; then
+  cmd=(krdc "$url")
+else
+  echo "${0##*/}: no VNC client (remmina, gnome-connections, tigervnc, vinagre, krdc)" >&2
+  exit 1
+fi
+
+echo "${cmd[*]}"
+exec "${cmd[@]}"
