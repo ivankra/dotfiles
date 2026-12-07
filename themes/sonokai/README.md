@@ -12,7 +12,7 @@ Sonokai, `default` style. Terminal colors come from alacritty-theme's `sonokai.t
 - `ptyxis.palette`: converted from `alacritty.toml`.
   - Ptyxis' built-in `Sonokai` (from Gogh) swaps blue/orange and uses the background as color 0.
 - `tmux.conf`
-  - Local layout as in other themes; colors follow the author's [tmuxline config](https://github.com/sainnhe/dotfiles/blob/67f2e6a53d7577e62cfa25fdae2362d9de66fd2d/.tmux/tmuxline/sonokai.tmux.conf).
+  - Palette for the shared status bar in `../../tmux.conf`; colors follow the author's [tmuxline config](https://github.com/sainnhe/dotfiles/blob/67f2e6a53d7577e62cfa25fdae2362d9de66fd2d/.tmux/tmuxline/sonokai.tmux.conf).
 - `wezterm.lua`
   - Terminal colors from `alacritty.toml`, inline; titlebar and tab bar use `bg1`/`bg4`/`grey`.
 - gedit: missing.

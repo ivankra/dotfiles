@@ -17,7 +17,7 @@
 - `kitty.conf` ([upstream](https://github.com/dracula/kitty/blob/87717a3f00e3dff0fc10c93f5ff535ea4092de70/dracula.conf), [MIT](https://github.com/dracula/kitty/blob/87717a3f00e3dff0fc10c93f5ff535ea4092de70/LICENSE))
   - Tab-bar/border colors inspired by Ptyxis and normal tab font styles.
 - `tmux.conf`
-  - Local layout and color assignments from the Dracula palette.
+  - Palette for the shared status bar in `../../tmux.conf`, local assignments from the Dracula palette.
 - `wezterm.lua`
   - Selects the built-in `Dracula (Official)` scheme.
   - Local titlebar/tab-bar/border colors inspired by Ptyxis.

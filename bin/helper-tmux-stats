@@ -1,0 +1,104 @@
+#!/bin/sh
+# One stat for the tmux status bar, on Linux or macOS:
+#
+#   helper-tmux-stats cpu       CPU usage since the last call, e.g. 12%
+#   helper-tmux-stats mem       memory in use, e.g. 38%
+#   helper-tmux-stats down|up   default-route interface rate, e.g. 2.4M, 180K (per s)
+#
+# cpu and down/up compare with the previous call, kept in a state file per
+# stat; a call within 2s of the last (e.g. a second tmux client) repeats it.
+set -eu
+
+stat=${1:?usage: helper-tmux-stats cpu|mem|down|up}
+os=$(uname -s)
+
+# Bytes received (down) or sent (up) on the default-route interface(s)
+net_bytes() {
+  if [ "$os" = Darwin ]; then
+    ifc=$(route -n get default 2>/dev/null | awk '/interface:/ {print $2}')
+    # Link row: Name Mtu Network Address Ipkts Ierrs Ibytes Opkts Oerrs Obytes
+    netstat -ibn -I "${ifc:-en0}" | awk -v up="$1" '
+      $3 ~ /^<Link/ { print (up == "up" ? $(NF-1) : $(NF-4)); exit }'
+  else
+    awk -v up="$1" '
+      FILENAME == "/proc/net/route" { if ($2 == "00000000") { dflt[$1] = 1; n++ }; next }
+      /:/ {
+        sub(/:/, " "); ifc = $1
+        if (ifc == "lo") next
+        b = (up == "up" ? $10 : $2)
+        if (ifc in dflt) d += b; else all += b
+      }
+      END { printf "%.0f\n", (n ? d : all) }
+    ' /proc/net/route /proc/net/dev
+  fi
+}
+
+# Seconds, with a fraction where available
+now() {
+  if [ -r /proc/uptime ]; then cut -d' ' -f1 /proc/uptime; else date +%s; fi
+}
+
+# Bytes per second as 0K, 180K, 2.4M, 12M, 1.1G
+human() {
+  awk -v b="$1" 'BEGIN {
+    k = b / 1024; m = k / 1024; g = m / 1024
+    if (k < 1000) printf "%dK\n", k
+    else if (m < 10) printf "%.1fM\n", m
+    else if (m < 1000) printf "%dM\n", m
+    else printf "%.1fG\n", g
+  }'
+}
+
+state="${XDG_RUNTIME_DIR:-${TMPDIR:-/tmp}}/helper-tmux-stats-$(id -u)-$stat"
+
+# Print the stat from counter $1 (with $2 as the second counter for cpu), and
+# keep it for the next call
+from_counter() {
+  t=$(now)
+  if [ -r "$state" ] && read -r t0 c0 d0 out0 < "$state"; then :; else
+    t0=0 c0=0 d0=0 out0=
+  fi
+  if [ -n "$out0" ] && awk -v t="$t" -v t0="$t0" 'BEGIN { exit !(t - t0 < 2) }'; then
+    echo "$out0"
+    return
+  fi
+  case $stat in
+    cpu) out=$(awk -v c="$1" -v c0="$c0" -v d="$2" -v d0="$d0" 'BEGIN {
+           dt = c - c0; printf "%d%%\n", (dt > 0 ? 100 * (1 - (d - d0) / dt) : 0) }') ;;
+    *) if [ "$t0" = 0 ]; then out=0K; else
+         out=$(human "$(awk -v c="$1" -v c0="$c0" -v t="$t" -v t0="$t0" 'BEGIN {
+           r = (c - c0) / (t - t0); printf "%.0f\n", (r > 0 ? r : 0) }')")
+       fi ;;
+  esac
+  echo "$t $1 ${2:-0} $out" > "$state.$$" && mv -f "$state.$$" "$state"
+  echo "$out"
+}
+
+case $stat in
+  cpu)
+    if [ "$os" = Darwin ]; then
+      # No cumulative counters without a compiled helper: sum of the
+      # processes' recent %cpu, over the number of cores
+      ps -A -o %cpu= | awk -v n="$(sysctl -n hw.ncpu)" '
+        { s += $1 } END { printf "%d%%\n", s / n }'
+    else
+      # Total and idle (idle + iowait) jiffies
+      # shellcheck disable=SC2046
+      set -- $(awk '/^cpu / { print $2+$3+$4+$5+$6+$7+$8+$9, $5+$6; exit }' /proc/stat)
+      from_counter "$1" "$2"
+    fi ;;
+  mem)
+    if [ "$os" = Darwin ]; then
+      # Like Activity Monitor's Memory Used: app (active), wired, compressed
+      vm_stat | awk -v total="$(sysctl -n hw.memsize)" '
+        /page size of/ { ps = $8 }
+        /Pages active/ || /Pages wired/ || /occupied by compressor/ {
+          gsub(/\./, "", $NF); used += $NF }
+        END { printf "%d%%\n", 100 * used * ps / total }'
+    else
+      awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
+        END { printf "%d%%\n", 100 * (1 - a / t) }' /proc/meminfo
+    fi ;;
+  down|up) from_counter "$(net_bytes "$stat")" ;;
+  *) echo "helper-tmux-stats: unknown stat: $stat" >&2; exit 2 ;;
+esac

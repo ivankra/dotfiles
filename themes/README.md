@@ -40,6 +40,26 @@ The theme can also be switched as part of a full setup run:
   way above deletes both files. You can also delete one by hand to go back to
   the theme.
 
+## tmux
+
+A theme's `tmux.conf` only sets the palette as `@thm_*` user options; the status
+bar and the other styles built from it live in `../tmux.conf`. Every theme sets
+all of these:
+
+| Option | Used for |
+| --- | --- |
+| `@thm_base` | text on the session block |
+| `@thm_surface` | current window background |
+| `@thm_muted` | status bar text: other windows, directory, stats, time |
+| `@thm_accent` | session block, current window number |
+| `@thm_icon` | status-right icons: the accent mixed 65% over the background |
+| `@thm_warn` | session block and current window number while the prefix is held; copy mode |
+| `@thm_alert` | bell flag, synchronized panes |
+| `@thm_info` | activity flag |
+| `@thm_sel_bg`, `@thm_sel_fg` | copy-mode selection |
+| `@thm_msg_bg`, `@thm_msg_fg` | messages, command prompt |
+| `@thm_border`, `@thm_border_active` | pane borders |
+
 ## Maintenance
 
 - `make lint`: check that every theme has all files and no broken symlinks.

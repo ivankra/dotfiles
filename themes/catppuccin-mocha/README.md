@@ -11,8 +11,8 @@
 - `kitty.conf` ([upstream](https://github.com/catppuccin/kitty/blob/43098316202b84d6a71f71aaf8360f102f4d3f1a/themes/mocha.conf), [MIT](https://github.com/catppuccin/kitty/blob/43098316202b84d6a71f71aaf8360f102f4d3f1a/LICENSE))
   - Tweak: normal font styles for active/inactive tabs.
 - `tmux.conf`
-  - Local layout and color assignments using the Mocha palette.
-  - Overlay0 pane border, lavender active border and mauve session accent follow the reference; mantle status background and surface1 current-window background are local choices.
+  - Palette for the shared status bar in `../../tmux.conf`, from Mocha colors.
+  - Overlay0 pane border, lavender active border and mauve accent follow the reference; surface1 current-window background and the rest are local choices.
   - Reference: [catppuccin_options_tmux.conf](https://github.com/catppuccin/tmux/blob/d2d25bd3393fe43f19eb4fff6cdd2bdf5578e622/catppuccin_options_tmux.conf)
 - `wezterm.lua`
   - Selects the built-in `Catppuccin Mocha` scheme; titlebar, borders and tab bar use local Mocha assignments.

@@ -15,7 +15,7 @@ Gruvbox dark, hard contrast (background `#1d2021`). Terminal colors come from ki
 - `ptyxis.palette` ([upstream](https://gitlab.gnome.org/chergert/ptyxis/-/blob/50.1/src/palettes/Gruvbox.palette))
   - Ptyxis' built-in `Gruvbox` is medium contrast; tweaks: name, `[Dark]` replaced with `kitty.conf` colors.
 - `tmux.conf`
-  - Local layout as in other themes, in the gruvbox palette; orange session accent matches kitty's active tab.
+  - Palette for the shared status bar in `../../tmux.conf`, from gruvbox; orange accent matches kitty's active tab.
 - `wezterm.lua`
   - Terminal colors from `kitty.conf`, inline rather than a built-in scheme name.
   - Titlebar and tab bar use gruvbox `bg0`/`bg1`/`gray`.

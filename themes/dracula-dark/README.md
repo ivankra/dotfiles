@@ -23,7 +23,7 @@ Custom Dracula variant with background `#21222c`, foreground `#ffffff`.
 - `ptyxis.palette` ([upstream](https://gitlab.gnome.org/chergert/ptyxis/-/blob/50.1/src/palettes/dracula.palette), [GPL-3.0-or-later](https://gitlab.gnome.org/chergert/ptyxis/-/blob/50.1/COPYING))
   - Tweaks: name `Dracula Dark`, dark background `#21222c`, dark foreground/cursor `#ffffff`.
 - `tmux.conf`
-  - Sources Dracula; overrides copy-mode foreground, status background and session-label foreground with `#21222c`.
+  - Palette for the shared status bar in `../../tmux.conf`: sources Dracula's, with `#21222c` for the session-block and copy-mode selection text.
 - `wezterm.lua`
   - Loads Dracula; overrides terminal background and three window-border colors with `#21222c`.
   - Titlebar, tabs and selection remain inherited, including selection foreground `#282a36`.
