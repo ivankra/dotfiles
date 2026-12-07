@@ -108,6 +108,10 @@ config.keys = {
   -- Splits as in Ghostty (Linux defaults): Ctrl+Shift+O right, Ctrl+Shift+E down
   { key = 'o', mods = 'CTRL|SHIFT', action = split_right },
   { key = 'e', mods = 'CTRL|SHIFT', action = split_down },
+  -- and as in tmux.conf/ghostty.conf: Ctrl+Shift+| right, Ctrl+Shift+- down
+  -- (replaces zoom out, still on Ctrl+-)
+  { key = '|', mods = 'CTRL|SHIFT', action = split_right },
+  { key = '_', mods = 'CTRL|SHIFT', action = split_down },
 }
 
 -- Ctrl+Shift+arrows: go to the split that way
