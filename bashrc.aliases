@@ -104,7 +104,8 @@ else
 fi
 
 if [[ "$OSTYPE" == darwin* ]]; then
-  alias ls='ls --color=auto'  # macOS 13+, we target the latest 1-2 releases
+  alias ls='ls -G'
+
   function rsync {
     # Mac's stock /usr/bin/rsync doesn't have --info (rsync 3.1+).
     # PATH lookup skipping this function: zsh has no `type -P`.
@@ -116,6 +117,7 @@ if [[ "$OSTYPE" == darwin* ]]; then
       command rsync --info=progress2 "$@"
     fi
   }
+
   if hash container >/dev/null 2>&1; then
     alias docker=container
   fi
