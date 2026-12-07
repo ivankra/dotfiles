@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# Wrapper around sshfs that creates the mountpoint if it doesn't exist.
+#   sshfs [user@]host:[dir] mountpoint [options]
+
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
+# Prints the mountpoint as sshfs parses it: of the two non-options, in either
+# order, the host is the first with a ':'. Prints nothing if sshfs won't mount.
+mountpoint_arg() {
+  local host= mnt= nonopt=
+  while (($#)); do
+    if [[ $nonopt || $1 != -* ]]; then
+      if [[ ! $host && $1 == *:* ]]; then host=$1
+      elif [[ ! $mnt ]]; then mnt=$1
+      else return; fi
+    else
+      case $1 in
+        --) nonopt=1 ;;
+        -o|-p|-F) shift ;;
+        -h|--help|-V|--version) return ;;
+      esac
+    fi
+    shift
+  done
+  [[ $host ]] && echo "$mnt"
+}
+
+# Best effort: if it can't be created, sshfs reports why.
+mountpoint=$(mountpoint_arg "$@")
+[[ -z $mountpoint ]] || mkdir -p -- "$mountpoint" 2>/dev/null
+
+sshfs=$(find_shadowed_bin) || exit
+exec "$sshfs" "$@"
