@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 # Fall back to software renderer on virgl
 if command -v glxinfo >/dev/null 2>&1 &&

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # git fixup [<commit>] [<git commit options>...]
 #
 # Makes a "fixup! <full hash>" commit (target's subject in the body) to squash

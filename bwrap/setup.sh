@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Installs bubblewrapped launchers for the current user into ~/.local/share/applications/
 # as well as symlinks into ~/.local/bin/ for the terminal.
 #

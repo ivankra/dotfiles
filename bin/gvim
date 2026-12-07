@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 if [[ "$HIDPI" == "1" ]]; then
   export GDK_SCALE=1

@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/usr/bin/env bash
+set -e
 exec x11docker \
   -i \
   --backend=podman \

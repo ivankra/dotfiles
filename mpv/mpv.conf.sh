@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # ~/.config/mpv.conf generator
 set -euo pipefail
 

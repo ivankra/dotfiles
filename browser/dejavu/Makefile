@@ -1,4 +1,4 @@
-SHELL = /bin/bash
+SHELL := $(shell command -v bash)
 
 install:
 	./setup.sh

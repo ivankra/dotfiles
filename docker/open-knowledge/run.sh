@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -e -x -o pipefail
 
 # Whole container $HOME persists here: app state (~/.config/OpenKnowledge), git config etc.

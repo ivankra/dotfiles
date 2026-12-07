@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/usr/bin/env bash
+set -e
 exec podman run \
   -it --rm \
   -v /tmp/.X11-unix:/tmp/.X11-unix \

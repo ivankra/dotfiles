@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Concatenates input pdf files, writing to stdout.
 
 usage() {

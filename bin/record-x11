@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Runs an X11 app and records its window to a video file until the window closes.
 #
 # Usage: record-x11 [-o out.mp4] [-r fps] [-F] [-t timeout] [--] command [args...]

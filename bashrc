@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Targets Linux and macOS (latest 1-2 releases, Apple Silicon, /bin/bash 3.2).
 # Also sourced from ~/.xsessionrc and ~/.profile by dash, top part must stay POSIX.
 
@@ -136,7 +136,7 @@ export VISUAL=$EDITOR
 # For programs that spawn $SHELL (vim, tmux, ...)
 # Unset without a login, e.g. in containers
 if [[ -n "$BASH_VERSION" ]]; then
-  export SHELL="${SHELL:-/bin/bash}"
+  export SHELL="${SHELL:-$BASH}"
 elif [[ -n "$ZSH_VERSION" ]]; then
   export SHELL="${SHELL:-$(command -v zsh)}"
 fi

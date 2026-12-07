@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Can be sourced from bashrc - sets COLORFGBG if missing.
 # Or run directly to print COLORFGBG guess.
 

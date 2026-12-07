@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 find "$@" -type f -name '*.png' -print0 | \
   while IFS= read -r -d '' png; do

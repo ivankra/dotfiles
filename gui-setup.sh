@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Usage: gui-setup.sh [--dark|--light] [--hi-dpi|--low-dpi] [--theme=<name>]
 # Defaults to a light theme on a hi-dpi display
 

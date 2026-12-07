@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Fast pseudorandom stream generator. Usage: urandom [seed phrase]
 export SEED="$*"
 if [[ -z "$SEED" ]]; then

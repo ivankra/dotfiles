@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 
 export PATH="$(echo "$PATH:/sbin:/usr/sbin" | sed -e 's/[^:]*dotfiles[^:]*//g; s/::/:/g')"
 

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Wrapper around /usr/bin/pdflatex that removes common aux files on success.
 
 /usr/bin/pdflatex "$@"

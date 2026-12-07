@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # setup.sh [--copy] [--keyrings]
 #
 # Install dejavu service and create an initial ~/.dejavu.git if needed.

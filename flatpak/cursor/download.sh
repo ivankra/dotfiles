@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Fetch the latest stable Cursor AppImage into download-dir/ (re-downloads when a newer one is out)
 set -euo pipefail
 DOWNLOAD_DIR=download-dir

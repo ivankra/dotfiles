@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # URL handler for vimline://PATH:LINE (see delta's hyperlinks-file-link-format
 # in gitconfig.delta); opens PATH at LINE in nvim-qt, else gvim.
 set -e -u -o pipefail

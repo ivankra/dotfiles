@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/usr/bin/env bash
+set -e
 mkdir -p ~/.config/logseq/empty ~/.config/fcitx5
 set -x
 podman run \

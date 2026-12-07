@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Entrypoint: runs the agent as a job of an interactive bash. An agent that
 # suspends itself on ctrl+z (Claude Code does) would otherwise hang the session
 # for good, with no shell to `fg` it from; here ctrl+z lands at a prompt.

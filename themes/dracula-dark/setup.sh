@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -e -u -o pipefail
 
 # Point ~/.config/theme at this theme

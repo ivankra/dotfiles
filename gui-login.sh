@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # GUI setup that can go stale between logins, e.g. launchers updates.
 # On the first ever GUI login after setup.sh, also runs whole gui-setup.sh.
 #

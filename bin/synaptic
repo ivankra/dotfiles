@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 if [[ -f ~/.dotfiles/synaptic.conf && ! -f ~/.config/synaptic/synaptic.conf ]]; then
   mkdir -m 0700 ~/.config/synaptic
   cp -f ~/.dotfiles/synaptic.conf ~/.config/synaptic/synaptic.conf

@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Sets a custom xrandr display resolution.
 # Mainly for use inside VMs with qxl/virtio graphics.
 

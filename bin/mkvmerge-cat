@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Concatenates multiple input video files with mkvmerge
 
 set -e -o pipefail

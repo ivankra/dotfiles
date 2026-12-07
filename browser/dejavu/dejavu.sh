@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # dejavu: checks out browser directories from ~/.dejavu.git into tmpfs at
 # /run/user/$UID/dejavu on startup, updates symlinks.
 

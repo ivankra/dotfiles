@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # xsel-compatible wrapper over xclip
 # Workaround for GTK4 bug X11: hangs reading xsel's 4000-byte INCR chunks
 set -eu

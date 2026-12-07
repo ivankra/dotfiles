@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Installs cinnamon applets and their configs from here into the system.
 set -e -o pipefail
 

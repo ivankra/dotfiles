@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Get publicly visible IP originating from local host.
 A=$(dig -4 +short myip.opendns.com @resolver1.opendns.com 2>/dev/null)
 B=$(dig -4 TXT +short o-o.myaddr.l.google.com @ns1.google.com 2>/dev/null | tr -d '"')

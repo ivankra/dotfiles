@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 PATH=/sbin:/usr/sbin:$PATH
 
 TMP=$(mktemp -d)

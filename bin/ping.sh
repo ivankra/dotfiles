@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Suppress "Address family not supported by protocol" on ipv6-disabled hosts
 
 for ping in {,/usr}/{bin,sbin}/ping; do

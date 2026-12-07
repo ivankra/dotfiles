@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Sort the [submodule "..."] sections of .gitmodules by name (byte order),
 # keeping each section's lines as they are. Lines before the first section
 # stay first.

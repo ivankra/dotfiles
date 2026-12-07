@@ -1,4 +1,5 @@
-#!/bin/bash -e
+#!/usr/bin/env bash
+set -e
 SCRIPT_DIR=$(dirname "$(realpath "${BASH_SOURCE[0]}")")
 IMAGE=$(basename "$SCRIPT_DIR")
 NAME=$(basename "$0")

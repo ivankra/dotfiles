@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Usage: gnome-terminal.sh [--only] <profile.dconf>
 # Loads a theme's gnome-terminal profile (one [:<uuid>] section) on top of
 # shared non-color settings, adds it to the profile list and makes it default.

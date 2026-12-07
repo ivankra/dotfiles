@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 set -e
 GIT_SSH_CONFIG=$HOME/.ssh/github.config
 GIT_SSH_COMMAND="ssh -F $GIT_SSH_CONFIG"

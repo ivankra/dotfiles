@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Deletes files listed on stdin, one path per line, as rm: -r for directories,
 # -f to ignore missing ones. Asks before each one unless -f; as with rm, the
 # last of -i and -f wins.

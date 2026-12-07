@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Default startup script called if local repository has no local startup.sh
 
 #if [[ -d ~/.config/chromium ]]; then

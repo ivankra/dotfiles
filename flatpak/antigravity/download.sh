@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Fetch the latest antigravity .deb into download-dir/ (https://antigravity.google/download/linux);
 # re-downloads when a newer one is out
 set -euo pipefail

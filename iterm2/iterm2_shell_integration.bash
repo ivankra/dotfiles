@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # https://iterm2.com/shell_integration/bash
 #
 # The iTerm2 customizations fall under the following license:

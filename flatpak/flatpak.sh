@@ -1,4 +1,4 @@
-#!/bin/bash
+#!/usr/bin/env bash
 # Install vetted flatpak apps from Flathub or locally built.
 # Adds "<name> (Flatpak)" menu launcher and a ~/.local/bin symlink.
 # Run without args for usage.
