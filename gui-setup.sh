@@ -167,58 +167,7 @@ for name in Music Pictures Public Templates Videos; do
     sed -i -E -e "/\\/$name\\b/d" ~/.config/gtk-3.0/bookmarks
   fi
 done
-
-# ~/share -> /mnt/share, etc
-# ~/Downloads -> /mnt/share/Downloads, etc
-for name in share Documents Downloads Music Videos; do
-  dir="/mnt/${name,}"  # lowercased
-  lnk="$HOME/$name"
-  if [[ -d "$dir" && ! -d "$lnk" ]] && mountpoint -q "$dir"; then
-    rmdir "$lnk" >/dev/null 2>&1 || true
-    if [[ -L "$lnk" ]]; then
-      rm -f "$lnk" || true
-    fi
-    if ! [[ -e "$lnk" ]]; then
-      ln -s "$dir" "$lnk"
-    fi
-  fi
-
-  dir="$HOME/share/$name"
-  lnk="$HOME/$name"
-  if [[ -d "$dir" && ! "$dir" -ef "$lnk" ]]; then
-    rmdir "$lnk" >/dev/null 2>&1 || true
-    if [[ -L "$lnk" ]]; then
-      rm -f "$lnk" || true
-    fi
-    if ! [[ -e "$lnk" ]]; then
-      ln -s "share/$name" "$lnk"
-    fi
-  fi
-done
-
-for dir in ~/Documents ~/Downloads ~/Music ~/Videos ~/share; do
-  name=$(basename "$dir")
-  if [[ -d "$dir" ]] && ! fgrep -x "file://$dir $name" ~/.config/gtk-3.0/bookmarks >/dev/null 2>&1; then
-    mkdir -p ~/.config/gtk-3.0
-    touch ~/.config/gtk-3.0/bookmarks
-    sed -i -E -e "/\\/$name\\b/d" ~/.config/gtk-3.0/bookmarks
-    echo "file://$dir $name" >>~/.config/gtk-3.0/bookmarks
-  fi
-done
-
-echo en_US >~/.config/user-dirs.locale
-if [[ -f ~/.config/user-dirs.dirs ]]; then
-  sed -i -e 's|XDG_DOWNLOAD_DIR=.*|XDG_DOWNLOAD_DIR="$HOME/Downloads"|' ~/.config/user-dirs.dirs
-  if [[ -d ~/Music ]]; then
-    sed -i -e 's|XDG_MUSIC_DIR=.*|XDG_MUSIC_DIR="$HOME/Music"|' ~/.config/user-dirs.dirs
-  fi
-  if [[ -d ~/Videos ]]; then
-    sed -i -e 's|XDG_VIDEOS_DIR=.*|XDG_VIDEOS_DIR="$HOME/Videos"|' ~/.config/user-dirs.dirs
-  fi
-  if [[ -d ~/share ]]; then
-    sed -i -e 's|XDG_PUBLICSHARE_DIR=.*|XDG_PUBLICSHARE_DIR="$HOME/share"|' ~/.config/user-dirs.dirs
-  fi
-fi
+# The links to the VM host's shared folders, their bookmarks: gui-login.sh
 
 # }}}
 # dconf: load dconf.json with static settings {{{

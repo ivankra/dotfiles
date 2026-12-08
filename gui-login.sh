@@ -92,6 +92,95 @@ for idea_desktop in ~/.local/share/applications/*.desktop ~/Desktop/*.desktop; d
 done
 
 # }}}
+# VM host's shared folders {{{
+
+# ~/Downloads -> the host's Downloads folder (if missing, first shared folder).
+# If ~/Downloads has files in it, ~/share is used instead.
+# ~/Documents, etc -> the host's folder of that name.
+# Folders: in vm-share's views of the shares
+media="/run/media/$USER"
+folders=()
+for d in "$media"/{vz,hgfs}/*/ "$media"/{virtiofs,9p}/*/; do
+  d=${d%/}
+  # In a mounted view, not an empty mountpoint left behind
+  if [[ -d "$d" && "$(findmnt -n -o TARGET -T "$d")" == "$media"/* ]]; then
+    folders+=("$d")
+  fi
+done
+
+# The shared folder by that name, any case
+shared() {
+  local d b
+  for d in "${folders[@]}"; do
+    b=${d##*/}
+    if [[ "${b,,}" == "${1,,}" ]]; then
+      echo "$d"
+      return
+    fi
+  done
+}
+
+# link <path> <dir>: path -> dir, over a symlink or an empty directory, never
+# one with files in it; fails then. Without dir: removes a symlink of ours
+# (into $media) or a broken one, then makes it an empty directory again
+link() {
+  local lnk=$1 dir=$2
+  if [[ -z "$dir" ]]; then
+    if [[ -L "$lnk" && ( ! -e "$lnk" || "$(readlink "$lnk")" == "$media"/* ) ]]; then
+      rm -f "$lnk" && echo "Removed $lnk"
+      [[ "${lnk##*/}" == share ]] || mkdir "$lnk"
+    fi
+  elif [[ "$(readlink "$lnk")" != "$dir" ]]; then
+    if [[ -L "$lnk" ]] || rmdir "$lnk" 2>/dev/null || ! [[ -e "$lnk" ]]; then
+      ln -sfn "$dir" "$lnk" && echo "Linked $lnk -> $dir"
+    else
+      return 1
+    fi
+  fi
+}
+
+main=$(shared Downloads)
+main=${main:-${folders[0]:-}}
+if [[ -n "$main" ]] && link ~/Downloads "$main"; then
+  link ~/share ""  # no need
+else
+  [[ -n "$main" ]] || link ~/Downloads ""
+  link ~/share "$main"
+fi
+for name in Documents Music Videos; do
+  link "$HOME/$name" "$(shared "$name")"
+done
+
+bookmarks=~/.config/gtk-3.0/bookmarks
+mkdir -p "${bookmarks%/*}"
+: >>"$bookmarks"
+for name in Downloads share Documents Music Videos; do
+  lnk="$HOME/$name"
+  # Its bookmark, in place of any by its path or label (older layouts')
+  entry=""
+  [[ -d "$lnk" ]] && entry="file://$lnk $name"
+  awk -v entry="$entry" -v path="file://$lnk" -v name="$name" '
+    $1 == path || (NF > 1 && $NF == name) {
+      if (entry != "" && !done++) print entry
+      next
+    }
+    { print }
+    END { if (entry != "" && !done) print entry }' "$bookmarks" >"$bookmarks.new"
+  cmp -s "$bookmarks" "$bookmarks.new" || cat "$bookmarks.new" >"$bookmarks"
+  rm -f "$bookmarks.new"
+done
+
+echo en_US >~/.config/user-dirs.locale
+if [[ -f ~/.config/user-dirs.dirs ]]; then
+  sed -i -e 's|XDG_DOWNLOAD_DIR=.*|XDG_DOWNLOAD_DIR="$HOME/Downloads"|' ~/.config/user-dirs.dirs
+  for var in MUSIC:Music VIDEOS:Videos PUBLICSHARE:share; do
+    if [[ -d "$HOME/${var#*:}" ]]; then
+      sed -i -e "s|XDG_${var%%:*}_DIR=.*|XDG_${var%%:*}_DIR=\"\$HOME/${var#*:}\"|" ~/.config/user-dirs.dirs
+    fi
+  done
+fi
+
+# }}}
 # Run ~/.local/dotfiles/gui-login.sh {{{
 
 if [[ -x ~/.local/dotfiles/gui-login.sh ]]; then
