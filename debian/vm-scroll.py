@@ -15,7 +15,7 @@ their events via uinput with the wheel scaled per backend, to PER_CLICK per
 click. Signs found by testing, with natural scrolling off in the guest:
 negate a factor if that backend scrolls backwards. No-op on bare metal.
 
-Runs as utm-scroll.service (debian/utm-scroll.Dockerfile), needs root.
+Runs as vm-scroll.service (debian/vm-scroll.Dockerfile), needs root.
 --list shows what it would grab, --verbose logs wheel values.
 
 TODO: port to a libinput Lua plugin once Debian stable has libinput >= 1.30
@@ -34,12 +34,12 @@ try:
     import evdev
     from evdev import ecodes as e
 except ImportError:
-    sys.exit("utm-scroll: needs python3-evdev")
+    sys.exit("vm-scroll: needs python3-evdev")
 
 __version__ = "20261206"
 
 NOTCH = 120  # REL_*WHEEL_HI_RES units per wheel notch
-SUFFIX = " (utm-scroll)"  # appended to the names of our uinput devices
+SUFFIX = " (vm-scroll)"  # appended to the names of our uinput devices
 RESCAN = 2.0  # seconds between looks for new devices
 
 PER_CLICK = 2 * NOTCH  # how far one wheel click scrolls
@@ -55,7 +55,7 @@ BACKENDS = {
 HIRES = {e.REL_WHEEL: e.REL_WHEEL_HI_RES, e.REL_HWHEEL: e.REL_HWHEEL_HI_RES}
 LEGACY = {hires: legacy for legacy, hires in HIRES.items()}
 
-log = logging.getLogger("utm-scroll")
+log = logging.getLogger("vm-scroll")
 
 
 class Axis:

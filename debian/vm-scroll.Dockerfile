@@ -1,6 +1,6 @@
-# utm-scroll: installs utm-scroll.py as a systemd service to make mouse
-# wheel scrolling feel the same under UTM's QEMU and Apple Virtualization
-# backends.
+# vm-scroll: makes mouse wheel scrolling feel the same under UTM's QEMU and
+# Apple Virtualization backends, as a systemd service. Script: vm-scroll.py
+# (--help). Replaces the old utm-scroll package.
 FROM debian:stable
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -12,18 +12,18 @@ RUN apt-get update && \
         python3 \
         python3-evdev
 
-COPY utm-scroll.py /pkg/usr/lib/utm-scroll/utm-scroll.py
+COPY vm-scroll.py /pkg/usr/local/libexec/vm-scroll
 
-COPY <<'EOF' /pkg/usr/lib/systemd/system/utm-scroll.service
+COPY <<'EOF' /pkg/usr/lib/systemd/system/vm-scroll.service
 [Unit]
 Description=Same mouse wheel scrolling under UTM's QEMU and Apple backends
-Documentation=file:/usr/lib/utm-scroll/utm-scroll.py
+Documentation=file:/usr/local/libexec/vm-scroll
 # Does nothing on bare metal, so don't even start there
 ConditionVirtualization=vm
 
 [Service]
-EnvironmentFile=-/etc/default/utm-scroll
-ExecStart=/usr/lib/utm-scroll/utm-scroll.py $UTM_SCROLL_OPTS
+EnvironmentFile=-/etc/default/vm-scroll
+ExecStart=/usr/local/libexec/vm-scroll $VM_SCROLL_OPTS
 Restart=on-failure
 RestartSec=5
 # Needs only /dev/input and /dev/uinput, which these leave writable
@@ -42,24 +42,12 @@ COPY <<'EOF' /pkg/DEBIAN/postinst
 set -e
 if [ "$1" = configure ] || [ "$1" = abort-upgrade ] ||
    [ "$1" = abort-deconfigure ] || [ "$1" = abort-remove ]; then
-    # Leaves anything already there alone, e.g. a local copy
-    link="${DPKG_ROOT:-}/usr/local/bin/utm-scroll.py"
-    if ! [ -e "$link" ] && ! [ -L "$link" ]; then
-        mkdir -p "${link%/*}"
-        ln -s /usr/lib/utm-scroll/utm-scroll.py "$link"
-    fi
-    # Link from builds that installed it without .py
-    old="${DPKG_ROOT:-}/usr/local/bin/utm-scroll"
-    if [ "$(readlink "$old" || true)" = /usr/lib/utm-scroll/utm-scroll ]; then
-        rm -f "$old"
-    fi
-
     # Enables on first install. was-enabled is false only if the admin
     # disabled it, then just record any new symlinks for purge
-    if deb-systemd-helper --quiet was-enabled utm-scroll.service; then
-        deb-systemd-helper enable utm-scroll.service >/dev/null || true
+    if deb-systemd-helper --quiet was-enabled vm-scroll.service; then
+        deb-systemd-helper enable vm-scroll.service >/dev/null || true
     else
-        deb-systemd-helper update-state utm-scroll.service >/dev/null || true
+        deb-systemd-helper update-state vm-scroll.service >/dev/null || true
     fi
     if [ -d /run/systemd/system ]; then
         systemctl --system daemon-reload >/dev/null || true
@@ -70,7 +58,7 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] ||
         else
             action=start
         fi
-        deb-systemd-invoke "$action" utm-scroll.service >/dev/null || true
+        deb-systemd-invoke "$action" vm-scroll.service >/dev/null || true
     fi
 fi
 EOF
@@ -80,13 +68,7 @@ COPY <<'EOF' /pkg/DEBIAN/prerm
 set -e
 # Only on remove: on upgrade it keeps running until postinst restarts it
 if [ -z "${DPKG_ROOT:-}" ] && [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    deb-systemd-invoke stop utm-scroll.service >/dev/null || true
-fi
-# postinst's symlink, if it's still ours
-link="${DPKG_ROOT:-}/usr/local/bin/utm-scroll.py"
-if [ "$1" = remove ] &&
-   [ "$(readlink "$link" || true)" = /usr/lib/utm-scroll/utm-scroll.py ]; then
-    rm -f "$link"
+    deb-systemd-invoke stop vm-scroll.service >/dev/null || true
 fi
 EOF
 
@@ -97,26 +79,31 @@ if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
     systemctl --system daemon-reload >/dev/null || true
 fi
 if [ "$1" = purge ] && [ -x /usr/bin/deb-systemd-helper ]; then
-    deb-systemd-helper purge utm-scroll.service >/dev/null || true
+    deb-systemd-helper purge vm-scroll.service >/dev/null || true
 fi
 EOF
 
-RUN chmod 0755 /pkg/usr/lib/utm-scroll/utm-scroll.py /pkg/DEBIAN/postinst /pkg/DEBIAN/prerm /pkg/DEBIAN/postrm && \
+RUN chmod 0755 /pkg/usr/local/libexec/vm-scroll /pkg/DEBIAN/postinst /pkg/DEBIAN/prerm /pkg/DEBIAN/postrm && \
     sh -n /pkg/DEBIAN/postinst && sh -n /pkg/DEBIAN/prerm && sh -n /pkg/DEBIAN/postrm && \
-    /pkg/usr/lib/utm-scroll/utm-scroll.py --help >/dev/null && \
-    /pkg/usr/lib/utm-scroll/utm-scroll.py --virt none && \
-    /pkg/usr/lib/utm-scroll/utm-scroll.py --virt qemu --list
+    python3 -m py_compile /pkg/usr/local/libexec/vm-scroll && \
+    rm -rf /pkg/usr/local/libexec/__pycache__ && \
+    /pkg/usr/local/libexec/vm-scroll --help >/dev/null && \
+    /pkg/usr/local/libexec/vm-scroll --virt none && \
+    /pkg/usr/local/libexec/vm-scroll --virt qemu --list
 
-RUN VERSION=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' /pkg/usr/lib/utm-scroll/utm-scroll.py) && \
+RUN VERSION=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' /pkg/usr/local/libexec/vm-scroll) && \
     test -n "$VERSION" && \
     { \
-      echo "Package: utm-scroll"; \
+      echo "Package: vm-scroll"; \
       echo "Version: ${VERSION}"; \
       echo "Section: dotfiles"; \
       echo "Priority: optional"; \
       echo "Maintainer: none"; \
       echo "Architecture: all"; \
       echo "Depends: python3, python3-evdev, systemd"; \
+      echo "Conflicts: utm-scroll"; \
+      echo "Replaces: utm-scroll"; \
+      echo "Provides: utm-scroll"; \
       echo "Installed-Size: $(du -sk /pkg/usr | cut -f1)"; \
       echo "Description: Same mouse wheel scrolling under UTM's QEMU and Apple backends"; \
       echo " Scales the mouse wheel per UTM VM backend (QEMU or Apple Virtualization),"; \
@@ -125,4 +112,4 @@ RUN VERSION=$(sed -n 's/^__version__ = "\(.*\)"$/\1/p' /pkg/usr/lib/utm-scroll/u
     } >/pkg/DEBIAN/control && \
     cat /pkg/DEBIAN/control && \
     mkdir /dist && \
-    dpkg-deb --root-owner-group --build /pkg "/dist/utm-scroll_${VERSION}_all.deb"
+    dpkg-deb --root-owner-group --build /pkg "/dist/vm-scroll_${VERSION}_all.deb"
