@@ -344,6 +344,10 @@ if hash nvim-qt >/dev/null 2>&1 || [[ -x /usr/bin/gvim ]]; then
 else
   rm -f "$vimline_desktop"
 fi
+# GLib only sees MimeType= handlers through the dir's mimeinfo.cache
+if command -v update-desktop-database >/dev/null && [[ -d "$(dirname "$vimline_desktop")" ]]; then
+  update-desktop-database "$(dirname "$vimline_desktop")" || true
+fi
 
 # }}}
 # mimeapps.py: default apps {{{
