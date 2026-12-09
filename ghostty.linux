@@ -3,3 +3,6 @@
 
 # Ghostty defaults to 12 on Linux
 font-size = 11
+
+# Fix inflated iowait
+async-backend = epoll
