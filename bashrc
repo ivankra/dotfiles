@@ -2,12 +2,15 @@
 # Targets Linux and macOS (latest 1-2 releases, Apple Silicon, /bin/bash 3.2).
 # Also sourced from ~/.xsessionrc and ~/.profile by dash, top part must stay POSIX.
 
+if [ -z "${LANG:-}" ]; then
+  export LANG=en_US.UTF-8
+  export LANGUAGE="${LANGUAGE:-en_US:en}"
+fi
+export LC_COLLATE="${LC_COLLATE:-C}"
+export LC_MEASUREMENT=C  # metric
+
 export IPYTHONDIR="$HOME/.config/ipython"
 export JUPYTER_CONFIG_DIR="$HOME/.config/jupyter"
-export LANG=en_US.UTF-8  # also /var/lib/AccountsService/users/*, ~/.config/plasma-localerc
-export LANGUAGE=en_US:en
-export LC_COLLATE=C
-export LC_MEASUREMENT=C  # metric
 export LESS='-FRSXi'
 export LESSHISTFILE=-
 export PAGER=less
