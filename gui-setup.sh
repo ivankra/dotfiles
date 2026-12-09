@@ -119,15 +119,6 @@ filter_apps() {
   done
 }
 
-# Prints the first value of a key in a section of an ini-like file (a .desktop
-# file, mimeapps.list, ...), if any
-# Usage: ini_get <file> <section> <key>
-ini_get() {
-  local out
-  out=$(sed -n -e "/^\[$2\]/,/^\[/ { s|^$3=||p }" "$1" 2>/dev/null) || true
-  echo "${out%%$'\n'*}"
-}
-
 # Prints the elements of a dconf array of strings, one per line
 dconf_list() {
   dconf read "$1" | tr -d "[]'" | tr ',' '\n' | sed -e 's/^ *//; s/ *$//' | grep -v '^$' || true
@@ -358,38 +349,26 @@ fi
 # mimeapps.py: default apps {{{
 
 python3 ./mimeapps.py
+# The default terminal is bin/terminal's now, not mimeapps.list's
+if grep -qs '^x-scheme-handler/terminal=' ~/.config/mimeapps.list; then
+  sed -i -e '/^x-scheme-handler\/terminal=/d' ~/.config/mimeapps.list
+fi
 
 # }}}
-# Preferred terminal app {{{
+# Default terminal {{{
 
-# Get whatever mimeapps.py just made the default for the (non-standard)
-# x-scheme-handler/terminal, and the command out of its .desktop file
-terminal_desktop=$(ini_get ~/.config/mimeapps.list 'Default Applications' x-scheme-handler/terminal)
-terminal_desktop="${terminal_desktop%%;*}"
-terminal_exec=
-
-if [[ -n "$terminal_desktop" ]] && terminal_path=$(desktop_file "$terminal_desktop"); then
-  terminal_exec=$(ini_get "$terminal_path" 'Desktop Entry' Exec)
-  terminal_exec="${terminal_exec// %[a-zA-Z]/}"  # drop the %u/%F field codes
-  if [[ "$terminal_desktop" == *Ptyxis.desktop ]]; then
-    terminal_exec+=" --new-window"
-  fi
-else
-  terminal_desktop=
-fi
+# bin/terminal opens the terminal it picks here and on each login
+# (gui-login.sh), and installs terminal.desktop for it, with that one's icon
+./bin/terminal --install || true
 
 gnome_keys=/org/gnome/settings-daemon/plugins/media-keys/custom-keybindings
-gnome_custom=()
+gnome_custom=("'$gnome_keys/custom0/'")
+dconf write "$gnome_keys/custom0/binding" "'<Control><Alt>t'"
+dconf write "$gnome_keys/custom0/command" "'$HOME/.dotfiles/bin/terminal'"
+dconf write "$gnome_keys/custom0/name" "'Terminal'"
 
-if [[ -n "$terminal_exec" ]]; then
-  gnome_custom+=("'$gnome_keys/custom0/'")
-  dconf write "$gnome_keys/custom0/binding" "'<Control><Alt>t'"
-  dconf write "$gnome_keys/custom0/command" "'$terminal_exec'"
-  dconf write "$gnome_keys/custom0/name" "'$terminal_exec'"
-
-  dconf write /org/cinnamon/desktop/applications/terminal/exec "'$terminal_exec'"
-  dconf write /org/mate/desktop/applications/terminal/exec "'$terminal_exec'"
-fi
+dconf write /org/cinnamon/desktop/applications/terminal/exec "'$HOME/.dotfiles/bin/terminal'"
+dconf write /org/mate/desktop/applications/terminal/exec "'$HOME/.dotfiles/bin/terminal'"
 
 # F12 toggles Guake through the desktop's shortcuts, with Guake's own global
 # hotkey off (dconf.json): that one doesn't fire under Cinnamon, nor works on
@@ -401,13 +380,8 @@ if command -v guake >/dev/null; then
   dconf write "$gnome_keys/custom1/name" "'Guake'"
 fi
 
-if (( ${#gnome_custom[@]} )); then
-  dconf write "$gnome_keys" "[$(IFS=,; echo "${gnome_custom[*]}")]"
-fi
+dconf write "$gnome_keys" "[$(IFS=,; echo "${gnome_custom[*]}")]"
 
-if [[ -n "$terminal_desktop" ]]; then
-  echo "$terminal_desktop" >~/.config/xdg-terminals.list
-fi
 rm -f ~/.config/X-Cinnamon-xdg-terminals.list
 
 # }}}
@@ -419,11 +393,13 @@ if [[ -x /usr/bin/cinnamon-session ]]; then
   ./cinnamon/install.sh
 fi
 
+# Terminals that bin/terminal's launcher replaces, on the panel and the desktop
+old_terminals='com.mitchellh.ghostty.desktop|org.gnome.Ptyxis.desktop|org.gnome.Terminal.desktop'
 # The apps to put everywhere, in order. Same "|" fallbacks as filter_apps
 launcher_apps=(
   'google-chrome.desktop|chromium.desktop'
   'firefox-bwrap.desktop|firefox.desktop|firefox-esr.desktop'
-  "$terminal_desktop|org.gnome.Terminal.desktop"
+  "terminal.desktop|$old_terminals"
   'nemo.desktop|org.gnome.Nautilus.desktop'
 )
 # Added to those on a panel, which has room for more than a handful of icons
@@ -643,11 +619,14 @@ fi
 # Desktop icons {{{
 
 mkdir -p ~/Desktop
+for x in ${old_terminals//|/ }; do
+  rm -f ~/Desktop/"$x"
+done
 for x in \
   $(filter_apps \
       'google-chrome.desktop|chromium.desktop' \
       'firefox-bwrap.desktop|firefox.desktop|firefox-esr.desktop' \
-      "$terminal_desktop" \
+      terminal.desktop \
     | uniq); do
   x_path=$(desktop_file "$x") || continue
   if ! [[ -f ~/Desktop/"$x" ]]; then

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+# Opens the default terminal, as picked on login (gui-login.sh)
+# Usage: terminal [<args>...]   opens the picked terminal
+#        terminal --install     picks it (on llvmpipe: no Ghostty), saves it to
+#                               xdg-terminals.list, installs terminal.desktop
+set -u -o pipefail
+
+self=$(readlink -f "$0")
+list=${XDG_CONFIG_HOME:-$HOME/.config}/xdg-terminals.list
+launcher=${XDG_DATA_HOME:-$HOME/.local/share}/applications/terminal.desktop
+
+# Prints the full path of an installed .desktop file, if any
+desktop_file() {
+  local dir
+  for dir in "${XDG_DATA_HOME:-$HOME/.local/share}/applications" \
+             /usr/local/share/applications /usr/share/applications; do
+    if [[ -f "$dir/$1" ]]; then
+      echo "$dir/$1"
+      return
+    fi
+  done
+  return 1
+}
+
+# Usage: desktop_key <file> <key>
+desktop_key() {
+  sed -n -e "/^\[Desktop Entry\]/,/^\[/ s/^$2=//p" "$1" | head -n 1
+}
+
+# Installs terminal.desktop with our full path and the given terminal's name
+# and icon, also over its copy on the desktop (gui-setup.sh), if any
+install_launcher() {
+  local name icon tmp
+  name=$(desktop_key "$1" Name | sed -e 's/[&|\\]/\\&/g')  # escaped for sed
+  icon=$(desktop_key "$1" Icon)
+  tmp=$(mktemp) || return
+  sed -e "s|^Exec=.*|Exec=$self|" \
+      -e "s|^Comment=.*|&: ${name:-${1##*/}}|" \
+      -e "s|^Icon=.*|Icon=${icon:-utilities-terminal}|" \
+      "${self%/*}/terminal.desktop" >"$tmp"
+  if [[ -f ~/Desktop/terminal.desktop ]] && ! cmp -s "$tmp" ~/Desktop/terminal.desktop; then
+    cat "$tmp" >~/Desktop/terminal.desktop  # in place: stays executable, trusted
+  fi
+  if ! cmp -s "$tmp" "$launcher"; then
+    mkdir -p "${launcher%/*}"
+    cat "$tmp" >"$launcher"
+    # Cinnamon's panel launchers don't pick up the new icon themselves
+    dbus-send --session --dest=org.Cinnamon --type=method_call /org/Cinnamon \
+      org.Cinnamon.ReloadXlet string:panel-launchers@cinnamon.org string:APPLET \
+      >/dev/null 2>&1 || true
+  fi
+  rm -f "$tmp"
+}
+
+# Prints the saved pick
+saved() {
+  grep -m1 '^[^#]' "$list" 2>/dev/null
+}
+
+# True on llvmpipe; false on a real or virtualized GPU
+software_gl() {
+  local info
+  if info=$(timeout 5 glxinfo -B 2>/dev/null) && [[ $info == *"renderer string"* ]]; then
+    [[ $info =~ renderer\ string:\ (llvmpipe|softpipe) ]]
+    return
+  fi
+  # No glxinfo: no render node means llvmpipe
+  ! compgen -G '/sys/class/drm/renderD*' >/dev/null
+}
+
+pick() {
+  local app path skip='' note=''
+  if software_gl; then
+    skip=com.mitchellh.ghostty.desktop
+    note=" (software rendering: no Ghostty)"
+  fi
+  for app in com.mitchellh.ghostty.desktop org.gnome.Ptyxis.desktop \
+             org.gnome.Terminal.desktop org.kde.konsole.desktop xterm.desktop; do
+    if [[ $app != "$skip" ]] && path=$(desktop_file "$app"); then
+      if [[ "$(saved)" != "$app" ]]; then
+        mkdir -p "${list%/*}"
+        echo "$app" >"$list"
+        echo "Default terminal: $app$note"
+      fi
+      install_launcher "$path"
+      return 0
+    fi
+  done
+  echo "terminal: no terminal installed" >&2
+  return 1
+}
+
+if [[ ${1:-} == --install ]]; then
+  pick
+  exit
+fi
+
+# Not picked yet, or uninstalled since
+path=$(desktop_file "$(saved)") ||
+  { pick >&2 && path=$(desktop_file "$(saved)"); } || exit
+
+exec_line=$(desktop_key "$path" Exec)
+read -r -a cmd <<<"${exec_line// %[a-zA-Z]/}"  # no %u/%F
+if [[ $path == *Ptyxis.desktop && " ${cmd[*]} " != *" --new-window "* ]]; then
+  cmd+=(--new-window)
+fi
+exec "${cmd[@]}" "$@"

@@ -1,0 +1,10 @@
+[Desktop Entry]
+Name=Terminal
+Comment=Open preferred terminal app
+# Installed by bin/terminal --install, which fills in Exec=, Icon= and the app
+Exec=sh -c 'exec ~/.dotfiles/bin/terminal'
+Icon=utilities-terminal
+Terminal=false
+Type=Application
+Categories=System;Utility;
+StartupNotify=false

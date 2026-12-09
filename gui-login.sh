@@ -35,6 +35,13 @@ if [[ -e $pending && -z ${GUI_LOGIN_FIRST_TIME_SETUP:-} ]]; then
 fi
 
 # }}}
+# Default terminal {{{
+
+# Once per login, as the VM's 3D acceleration can come and go: bin/terminal
+# only reuses the pick
+~/.dotfiles/bin/terminal --install
+
+# }}}
 # nvim-qt launcher {{{
 
 # Launch nvim-qt through the qvim wrapper. The user copy shadows the system one

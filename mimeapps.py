@@ -20,13 +20,6 @@ FALLBACKS = {
     'nemo.desktop': ['org.gnome.Nautilus.desktop', 'nautilus.desktop'],
     'nvim-qt.desktop': ['gvim.desktop'],
     'org.gnome.eog.desktop': ['eog.desktop', 'org.gnome.Loupe.desktop'],
-    # A non-standard x-scheme-handler/terminal is added for our gui-setup.sh
-    'com.mitchellh.ghostty.desktop': [
-        'org.gnome.Ptyxis.desktop',
-        'org.gnome.Terminal.desktop',
-        'org.kde.konsole.desktop',
-        'xterm.desktop'
-    ],
 }
 
 
