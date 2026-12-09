@@ -60,10 +60,6 @@
 	path = modules/lualine.nvim
 	url = https://github.com/nvim-lualine/lualine.nvim.git
 	ignore = untracked
-[submodule "modules/mini.icons"]
-	path = modules/mini.icons
-	url = https://github.com/nvim-mini/mini.icons.git
-	ignore = untracked
 [submodule "modules/mini.nvim"]
 	path = modules/mini.nvim
 	url = https://github.com/nvim-mini/mini.nvim.git

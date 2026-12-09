@@ -5,7 +5,8 @@ manages `~/.dotfiles` updates for all users on the system.
 
 Run `make` or `./build.sh` to build .deb from live `~/.dotfiles`
 on the current system. Submodules must be initialized locally
-before build.
+before build, else it aborts. Only committed changes are packaged: the build refuses
+to run with uncommitted changes to tracked files.
 
 ## Overview
 
@@ -17,17 +18,17 @@ before build.
     ↓ build.sh
 
 /usr/local/share/dotfiles/
-  ├── dotfiles.git          # bare repo, shallow, HEAD -> "dotfiles" tag
-  └── modules/<name>.git    # bare repos for each submodule
+  ├── dotfiles.git          # bare repo, shallow, "dotfiles" tag at the packaged commit
+  └── modules.tar.gz        # submodules' files, no .git
 
-    ↓ update.sh (postinst, systemd service)
+    ↓ dotfiles-update.sh (postinst, systemd service at boot, adduser.local)
 
-/usr/local/share/dotfiles/
-  └── modules/<name>/       # shared working tree checkouts, no .git
+/var/lib/dotfiles/modules/<name>/   # unpacked modules.tar.gz, shared by all users
 
-~/.dotfiles (per user)      # mutable checkout with git clone --shared
-  ├── .git/                 # uses alternates to dotfiles.git
-  └── third_party/<name> -> /usr/local/share/dotfiles/modules/<name>
+~/.dotfiles (per user)      # mutable checkout, self-contained clone
+  ├── .git/
+  │   └── dotfiles-setup-ok # commit setup.sh last succeeded for
+  ├── third_party/<name> -> /var/lib/dotfiles/modules/<name>
   └── MANAGED               # permits automated updates, delete to opt out
 
 ```
@@ -39,36 +40,67 @@ submodules on the development machine.
 
   1. Clones `~/.dotfiles` as a shallow bare repo to `dotfiles.git`
   2. Tags HEAD as `dotfiles` to pin exact git commit to check out
-  3. Clones each submodule from `modules/<name>` as `modules/<name>.git`
+  3. Exports each submodule's files at the committed commit (`git archive`)
+     into `modules.tar.gz`
     - All submodules must be at `modules/<name>` in the repo
+    - One tarball, not ~8000 files: dpkg syncs every file it installs, which
+      took a minute on SD cards
   4. Includes Firefox policies.json for system-wide install as well
-  5. Creates DEBIAN control files, systemd service.
-  6. Package version: `YYYYMMDD.HHMM.<commit-hash-8>`
+  5. Creates DEBIAN control files and maintainer scripts (preinst, postinst,
+     prerm, postrm), systemd service, `/usr/local/sbin/adduser.local`.
+  6. Makes `/usr/local/share/dotfiles/` read-only. dpkg keeps existing
+     directories' modes on upgrade, so postinst redoes it.
+  7. Package version: `YYYYMMDD.HHMM.<commit-hash-8>`
 
-## update.sh
+## dotfiles-update.sh
 
-Runs as root on target system (via postinst and systemd service).
+Installed as `/usr/local/libexec/dotfiles-update.sh`.
 
-  1. **Checks out shared submodules** (once per package install)
-    - `modules/<name>.git` -> `modules/<name>/` (working tree, .git removed)
-    - These are read-only, shared by all users
+Started as root (postinst, systemd service, adduser.local), in two phases:
+`root_main` picks the users, then reruns the script as each of them
+(`sudo -u <user> dotfiles-update.sh --as-user`) for `user_main`, which
+does everything in that user's home. Root never touches files in user homes.
+
+Runs under a lock, so postinst, the boot service and adduser.local never
+overlap. Each user's part has a 5 minute limit: it runs the user's own
+setup.sh under that lock, and a hang would block apt and adduser.
+`dotfiles-update.sh --force` unpacks and reclones everything; `--user <name>`
+only sets up that user.
+
+  1. **Modules**: unpack `modules.tar.gz` to `/var/lib/dotfiles/modules/`
+     (read-only) when the package revision changes, swapped in whole.
+     postrm deletes `/var/lib/dotfiles/` on removal.
 
   2. **Per-user setup**
     - For each user:
       - UID >= 1000 or root
-      - shell not `/bin/false` or `*nologin`
+      - shell is bash, zsh or sh (empty counts as /bin/sh)
       - Home directory exists
-      - Not opted out with `~/.dotfiles-update-optout` or by pre-existing `~/.dotfiles/` without `~/.dotfiles/MANAGED`.
-    - Clone `dotfiles.git` with `--shared` (uses git alternates, saves space)
-    - Repoint `third_party/*` symlinks from `../modules/<name>` to `/usr/local/share/dotfiles/modules/<name>`
-    - Run user's `setup.sh`
+      - Not opted out with `~/.dotfiles-update-optout`, by pre-existing `~/.dotfiles/` without `~/.dotfiles/MANAGED`, or by `~/.dotfiles` being a symlink.
+        Exception: a `--shared` clone by an old version with no working tree
+        (a failed checkout) is recloned.
+    - Clone `dotfiles.git` into `~/.dotfiles.new`, then swap it in for `~/.dotfiles`
+      - No `--shared`: alternates into `dotfiles.git` would break the clone
+        once an upgrade or removal of the package deletes its objects
+        (the repo is shallow and under 1 MB, so it costs little)
+    - Repoint `third_party/*` symlinks from `../modules/<name>` (or older
+      versions' locations) to `/var/lib/dotfiles/modules/<name>`, on every run
+    - Run user's `setup.sh`, again on later runs until it succeeds
+    - A failure skips that user only; logged, retried on next run
 
-  3. **Update /etc/skel/** for new user creation
+  3. **New users**: `/usr/local/sbin/adduser.local` runs `dotfiles-update.sh --user <name>`
+     right after adduser(8) creates an account. Accounts made by other tools
+     (useradd, LDAP) are set up on the next run, e.g. at boot.
+     System accounts (UID < 1000) are skipped before taking the lock.
+     The package refuses to install over an adduser.local it doesn't own.
+     /etc/skel/ is not used: older versions regenerated it, deleting Debian's
+     defaults; postinst empties it once. Restore defaults with
+     `apt-get install --reinstall -o Dpkg::Options::=--force-confmiss bash`.
 
 ## Misc notes
 
-`/usr/local/share/dotfiles/` is read-only after install (postinst).
-Except `modules/` dir stays writable for checkout on first run.
+Older versions kept modules in `/usr/local/share/dotfiles/modules/`, some
+checked out at runtime; preinst deletes those (not owned by dpkg), dpkg the rest.
 
 `file://` prefix for clones: `git clone --depth=1` ignores depth
 for local paths; `file://` forces protocol that respects it.
@@ -79,3 +111,11 @@ can be ambiguous, tag is explicit.
 Why `third_party/*/` symlinks? Git doesn't like replacing submodules
 with symlinks in `modules/`, hence an extra indirection with symlinks in
 `third_party/` is required.
+
+Users who opted out (deleted `MANAGED`) keep their repo as is. If it was
+cloned by an old version with `--shared`, it borrows objects from the
+package's `dotfiles.git`, and breaks (`bad object HEAD`) once an upgrade
+replaces them. Fix as that user: `git -C ~/.dotfiles repack -a -d` before
+upgrading, then delete `~/.dotfiles/.git/objects/info/alternates`.
+
+After the package is removed, users' `third_party/` links point nowhere.

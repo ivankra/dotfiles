@@ -1,58 +1,65 @@
 #!/bin/bash
 # Builds dotfiles package from the contents of current ~/.dotfiles repository.
 #
-# The package ships dotfiles repository and customized firefox policies file,
-# manages installation and update of ~/.dotfiles for all local users.
+# The package ships dotfiles repository, its submodules' files and customized
+# firefox policies file, manages installation and update of ~/.dotfiles for
+# all local users.
 
 set -e -u -o pipefail
-umask 002
+umask 022
+cd "$(dirname "$0")"  # relative paths below
 
-PKGDIR="$(mktemp -d)"
-trap 'rm -rf "$PKGDIR"' EXIT
+# Only committed changes get packaged: refuse to build a new version that
+# silently leaves out local edits. Untracked files are ignored.
+if [[ -n "$(git -C ~/.dotfiles status --porcelain --untracked-files=no --ignore-submodules=dirty)" ]]; then
+  echo "Error: ~/.dotfiles has uncommitted changes, commit or stash them first:"
+  git -C ~/.dotfiles status --short --untracked-files=no --ignore-submodules=dirty
+  exit 1
+fi
 
+WORK="$(mktemp -d)"
+trap 'chmod -R u+w "$WORK"; rm -rf "$WORK"' EXIT  # u+w: see chmod -R a-w below
+PKGDIR="$WORK/pkg"
+MODULES="$WORK/modules"
 DOTFILES_DIR="$PKGDIR/usr/local/share/dotfiles"
-mkdir -p "$DOTFILES_DIR"
+mkdir -p "$DOTFILES_DIR" "$MODULES"
 
 export GIT_DIR="$DOTFILES_DIR/dotfiles.git"
 echo "Packing dotfiles.git"
 git clone -q --bare --depth=1 "file://$HOME/.dotfiles" "$GIT_DIR"
 git remote remove origin
 git tag -f dotfiles HEAD
-git config --add core.compression 9
-git gc -q --aggressive --prune=now
+git -c pack.compression=9 gc -q --aggressive --prune=now
 VERSION="$(date +%Y%m%d.%H%M).$(git show-ref --hash=8 dotfiles)"
 rm -rf "$GIT_DIR/hooks"
 unset GIT_DIR
 
-# Pack submodules into the package as bare repos.
-# Uses sm_path from .gitmodules (e.g. "modules/foo.nvim") to create
-# bare repo at $DOTFILES_DIR/modules/foo.nvim.git
-mapfile -t submodules < <(cd ~/.dotfiles && git submodule foreach --quiet 'echo "$sm_path"')
-for sm_path in "${submodules[@]}"; do
+# Ship submodules' files (no .git) as modules.tar.gz, dotfiles-update.sh
+# unpacks it to /var/lib/dotfiles/modules/<name>/, shared by all users.
+# From the committed tree, at the committed commits: `git submodule foreach`
+# would skip uninitialized ones, .gitmodules can have stale entries
+while read -r _ type sm_rev sm_path; do
+  if [[ "$type" != commit ]]; then
+    continue
+  fi
   if [[ ! "$sm_path" =~ ^modules/[^/]+$ ]]; then
     echo "Error: submodule $sm_path must be at modules/<name>"
     exit 1
   fi
   sm_src="$HOME/.dotfiles/$sm_path"
-  sm_dst="$DOTFILES_DIR/$sm_path.git"
   if ! [[ -d "$sm_src/.git" || -f "$sm_src/.git" ]]; then
     echo "Error: submodule $sm_path not initialized"
     exit 1
   fi
-  mkdir -p "$(dirname "$sm_dst")"
   echo "Packing $sm_path"
-  if ! git -c init.defaultBranch=master clone -q --bare --depth=1 "file://$sm_src" "$sm_dst"; then
-    echo "Error: failed to clone submodule $sm_path"
-    exit 1
-  fi
-  GIT_DIR="$sm_dst" git remote remove origin 2>/dev/null || true
-  GIT_DIR="$sm_dst" git tag -f dotfiles HEAD
-  GIT_DIR="$sm_dst" git config --add core.compression 9
-  GIT_DIR="$sm_dst" git gc -q --aggressive --prune=now
-  rm -rf "$sm_dst/hooks"
-done
+  mkdir "$MODULES/${sm_path#modules/}"
+  git -C "$sm_src" -c tar.umask=022 archive "$sm_rev" | tar -x -C "$MODULES/${sm_path#modules/}"
+done < <(git -C ~/.dotfiles ls-tree -r HEAD)
+# One file: as ~8000 files in the package, dpkg would take a minute to install
+tar -c -C "$MODULES" --sort=name --owner=0 --group=0 --numeric-owner . |
+  gzip -9 -n >"$DOTFILES_DIR/modules.tar.gz"
 
-install -D /dev/stdin "$PKGDIR/DEBIAN/control" <<EOF
+install -D -m 0644 /dev/stdin "$PKGDIR/DEBIAN/control" <<EOF
 Package: dotfiles
 Version: ${VERSION}
 Section: dotfiles
@@ -64,36 +71,93 @@ Conflicts: firefox-policies-json
 Description: Automatically managed ~/.dotfiles for all users
 EOF
 
-install -D -m 0755 /dev/stdin "$PKGDIR/DEBIAN/postinst" <<EOF
+# dpkg would silently overwrite an adduser.local no package owns
+install -D -m 0755 /dev/stdin "$PKGDIR/DEBIAN/preinst" <<'EOF'
 #!/bin/bash -e
-[[ -f /usr/bin/systemctl ]] && systemctl enable dotfiles-update.service
-/usr/local/share/dotfiles/update.sh
-chmod -R a-w /usr/local/share/dotfiles
-chmod u+w /usr/local/share/dotfiles
-chmod u+w /usr/local/share/dotfiles/modules
+f=/usr/local/sbin/adduser.local
+if [[ -e "$f" ]] && ! dpkg-query -S "$f" 2>/dev/null | grep -q '^dotfiles:'; then
+  echo "Error: $f exists and isn't from the dotfiles package, move it away first" >&2
+  exit 1
+fi
+
+# Migration: older versions checked out modules/<name>/ at runtime, unknown
+# to dpkg. Delete them, dpkg removes the rest (modules live in /var/lib now).
+for d in /usr/local/share/dotfiles/modules/*; do
+  if [[ -d "$d" && ! -L "$d" ]] && ! dpkg-query -S "$d" >/dev/null 2>&1; then
+    echo "Removing $d checked out by an older dotfiles version"
+    rm -rf --one-file-system "$d"
+  fi
+done
 EOF
 
-install -D -m 0755 /dev/stdin "$PKGDIR/DEBIAN/prerm" <<EOF
-#!/bin/bash
-chmod -R u+w /usr/local/share/dotfiles
-[[ -f /usr/bin/systemctl ]] && systemctl disable dotfiles-update.service
+install -D -m 0755 /dev/stdin "$PKGDIR/DEBIAN/postinst" <<'EOF'
+#!/bin/bash -e
+# Migration: older versions filled /etc/skel/ with a set up ~/.dotfiles,
+# replacing Debian's defaults. adduser.local does that job now.
+if [[ -f /etc/skel/.dotfiles/MANAGED ]]; then
+  echo "Emptying /etc/skel/ generated by an older dotfiles version"
+  find /etc/skel -xdev -mindepth 1 -delete
+  echo "Restore Debian's defaults with:"
+  echo "  apt-get install --reinstall -o Dpkg::Options::=--force-confmiss bash"
+fi
+# Upgrades: dpkg keeps existing directories' modes, redo build.sh's chmod
+chmod -R a-w /usr/local/share/dotfiles
+if command -v systemctl >/dev/null; then
+  systemctl enable dotfiles-update.service
+fi
+/usr/local/libexec/dotfiles-update.sh
+EOF
+
+install -D -m 0755 /dev/stdin "$PKGDIR/DEBIAN/prerm" <<'EOF'
+#!/bin/bash -e
+if command -v systemctl >/dev/null; then
+  systemctl disable dotfiles-update.service
+fi
+EOF
+
+# Unpacked modules: dotfiles-update.sh's, unknown to dpkg
+install -D -m 0755 /dev/stdin "$PKGDIR/DEBIAN/postrm" <<'EOF'
+#!/bin/bash -e
+if [[ "$1" == remove || "$1" == purge ]]; then
+  rm -rf --one-file-system /var/lib/dotfiles
+fi
 EOF
 
 install -D -m 0644 /dev/stdin "$PKGDIR/lib/systemd/system/dotfiles-update.service" <<EOF
 [Unit]
 Description=Update ~/.dotfiles directories for all users
-After=local-fs.target getty.target zfs.target
+After=local-fs.target remote-fs.target getty.target zfs.target
 
 [Service]
-ExecStart=/usr/local/share/dotfiles/update.sh
-Type=simple
+ExecStart=/usr/local/libexec/dotfiles-update.sh
+# Not oneshot: multi-user.target would wait for it, with no timeout
+Type=exec
 
 [Install]
 WantedBy=multi-user.target
 EOF
 
-install -D -m 0755 update.sh "$PKGDIR/usr/local/share/dotfiles/update.sh"
+install -D -m 0755 dotfiles-update.sh "$PKGDIR/usr/local/libexec/dotfiles-update.sh"
+
+# adduser(8) runs this as root after creating an account: <user> <uid> <gid> <home>
+install -D -m 0755 /dev/stdin "$PKGDIR/usr/local/sbin/adduser.local" <<'EOF'
+#!/bin/bash
+# From the dotfiles package: set up the new user's ~/.dotfiles right away.
+# Never fails adduser: on error the next run (e.g. at boot) retries.
+# System accounts (packages call adduser for those too): skip before the lock.
+if ! [[ "$2" =~ ^[0-9]+$ && "$2" -ge 1000 ]]; then
+  exit 0
+fi
+if ! /usr/local/libexec/dotfiles-update.sh --user "$1"; then
+  echo "Warning: dotfiles setup for $1 failed, will retry on next run" >&2
+fi
+exit 0
+EOF
+
 install -D -m 0644 ../../browser/gen/policies.json "$PKGDIR/usr/share/firefox/distribution/policies.json"
 install -D -m 0644 ../../browser/gen/policies.json "$PKGDIR/usr/share/firefox-esr/distribution/policies.json"
 
-fakeroot dpkg-deb --build "$PKGDIR" "dotfiles_${VERSION}_all.deb"
+# Repo and tarball are static, read-only even for root
+chmod -R a-w "$DOTFILES_DIR"
+
+dpkg-deb --root-owner-group --build "$PKGDIR" "dotfiles_${VERSION}_all.deb"
