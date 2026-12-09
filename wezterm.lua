@@ -90,7 +90,27 @@ end
 local split_right = wezterm.action.SplitHorizontal { domain = 'CurrentPaneDomain' }
 local split_down = wezterm.action.SplitVertical { domain = 'CurrentPaneDomain' }
 
+-- New tab next to the current one (as in Ghostty), not at the end; in the
+-- current pane's domain and directory, like the default SpawnTab
+local spawn_tab_next = wezterm.action_callback(function(window, pane)
+  local mux_window = window:mux_window()
+  local index = 0
+  for _, t in ipairs(mux_window:tabs_with_info()) do
+    if t.is_active then index = t.index end
+  end
+  local cwd = pane:get_current_working_dir()  -- Url object, or nil if unknown
+  local tab = mux_window:spawn_tab {
+    cwd = cwd and cwd.file_path,
+    domain = { DomainName = pane:get_domain_name() },
+  }
+  tab:activate()
+  window:perform_action(wezterm.action.MoveTab(index + 1), tab:active_pane())
+end)
+
 config.keys = {
+  { key = 't', mods = 'CTRL|SHIFT', action = spawn_tab_next },
+  { key = 'T', mods = 'CTRL|SHIFT', action = spawn_tab_next },
+  { key = 't', mods = 'SUPER', action = spawn_tab_next },
   -- Ctrl+PgUp/PgDn switch tabs, but reach the app when there's only one tab
   bind_or_send('PageUp', 'CTRL', many_tabs, wezterm.action.ActivateTabRelative(-1)),
   bind_or_send('PageDown', 'CTRL', many_tabs, wezterm.action.ActivateTabRelative(1)),
