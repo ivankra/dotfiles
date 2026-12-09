@@ -142,6 +142,37 @@ local function nvim_tree_auto_close()
   })
 end
 
+-- The directory an oil.nvim buffer shows (`nvim <dir>`), or nil. Its
+-- oil:// name isn't a path, so nvim-tree's find-file can't match it.
+local function oil_dir(buf)
+  return vim.bo[buf or 0].filetype == "oil" and package.loaded.oil and package.loaded.oil.get_current_dir(buf) or nil
+end
+
+-- NvimTreeFindFileToggle, but in an oil buffer reveal the directory it shows
+local function toggle_explorer()
+  local api = require("nvim-tree.api")
+  local dir = oil_dir()
+  if dir and not api.tree.is_visible() then
+    api.tree.find_file({ buf = dir, open = true, focus = true })
+  else
+    api.tree.toggle({ find_file = true })
+  end
+end
+
+-- update_focused_file for oil buffers: the open tree follows the directory being browsed
+local function nvim_tree_follow_oil()
+  vim.api.nvim_create_autocmd("BufEnter", {
+    group = vim.api.nvim_create_augroup("NvimTreeFollowOil", { clear = true }),
+    callback = function(ev)
+      local api = package.loaded["nvim-tree.api"]
+      local dir = oil_dir(ev.buf)
+      if dir and api and api.tree.is_visible() then
+        api.tree.find_file({ buf = dir })
+      end
+    end,
+  })
+end
+
 return {
   {
     "nvim-tree/nvim-tree.lua",
@@ -150,8 +181,8 @@ return {
     cmd = { "NvimTreeToggle", "NvimTreeOpen", "NvimTreeFocus", "NvimTreeFindFile", "NvimTreeFindFileToggle" },
     dependencies = { vim.g.icons_plugin },
     keys = {
-      { "<C-B>", "<Cmd>NvimTreeFindFileToggle<CR>", desc = "Toggle Explorer" },
-      { "<leader>e", "<Cmd>NvimTreeFindFileToggle<CR>", desc = "Toggle Explorer" },
+      { "<C-B>", toggle_explorer, desc = "Toggle Explorer" },
+      { "<leader>e", toggle_explorer, desc = "Toggle Explorer" },
     },
 
     opts = function()
@@ -241,6 +272,7 @@ return {
     init = function()
       nvim_tree_ignored_hl()
       nvim_tree_auto_close()
+      nvim_tree_follow_oil()
     end,
   },
 }

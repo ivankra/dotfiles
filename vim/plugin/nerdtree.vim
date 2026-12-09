@@ -17,6 +17,7 @@ let g:NERDTreeHijackNetrw = 0
 
 " Toggle the tree, revealing the current file when opening, like nvim-tree's
 " NvimTreeFindFileToggle. Called at keypress: packages load after plugin/.
+" In netrw (`vim dir/`), reveal the directory it shows.
 function! s:FindFileToggle() abort
   if !exists("g:loaded_nerd_tree")
     echoerr "NERDTree is not installed"
@@ -24,6 +25,10 @@ function! s:FindFileToggle() abort
   endif
   if g:NERDTree.IsOpen()
     NERDTreeClose
+  elseif &filetype ==# "netrw" && isdirectory(get(b:, "netrw_curdir", ""))
+    " Trailing /: NERDTreeFind takes the :h of a non-file, i.e. the parent
+    " without it. Its <args> go in '...', so double any '.
+    execute "NERDTreeFind" substitute(substitute(b:netrw_curdir, "/*$", "/", ""), "'", "''", "g")
   elseif &buftype ==# "" && filereadable(expand("%:p"))
     NERDTreeFind
   else
