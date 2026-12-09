@@ -38,10 +38,5 @@ if hash guake dconf >/dev/null 2>&1; then
   done
 fi
 
-# Ptyxis built-in theme
-if hash ptyxis dconf >/dev/null 2>&1; then
-  uuid=$(dconf read /org/gnome/Ptyxis/default-profile-uuid | tr -d "'")
-  if [[ -n "$uuid" ]]; then
-    dconf write "/org/gnome/Ptyxis/Profiles/$uuid/palette" "'dracula'"
-  fi
-fi
+# Ptyxis built-in palette
+~/.dotfiles/themes/ptyxis.sh dracula

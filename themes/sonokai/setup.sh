@@ -23,12 +23,5 @@ if hash guake dconf >/dev/null 2>&1; then
   done
 fi
 
-# Ptyxis: install a custom palette (built-in 'Sonokai' swaps blue/orange)
-if hash ptyxis dconf >/dev/null 2>&1; then
-  mkdir -p ~/.local/share/org.gnome.Ptyxis/palettes
-  cp -f ~/.config/theme/ptyxis.palette ~/.local/share/org.gnome.Ptyxis/palettes/sonokai-default.palette
-  uuid=$(dconf read /org/gnome/Ptyxis/default-profile-uuid | tr -d "'")
-  if [[ -n "$uuid" ]]; then
-    dconf write "/org/gnome/Ptyxis/Profiles/$uuid/palette" "'sonokai-default'"
-  fi
-fi
+# Ptyxis: custom palette (built-in 'Sonokai' swaps blue/orange)
+~/.dotfiles/themes/ptyxis.sh sonokai-default ~/.config/theme/ptyxis.palette

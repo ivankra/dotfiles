@@ -24,6 +24,25 @@ The theme can also be switched as part of a full setup run:
 ~/.dotfiles/gui-setup.sh --theme=<name>  # runs the theme's setup.sh
 ```
 
+## gnome-terminal and Ptyxis
+
+Both keep their colors in dconf, so a theme's `setup.sh` applies them with a
+shared helper:
+
+- **gnome-terminal:** `gnome-terminal.sh [--only] <theme>/gnome-terminal.dconf`
+  loads the theme's profile (fixed UUID in its `[:<uuid>]` section) on top of
+  shared non-color settings, adds it to the profile list and makes it the
+  default. Other themes' profiles stay in the menu unless `--only` is given.
+- **Ptyxis:** `ptyxis.sh <palette-id> [<palette-file>]` sets the default
+  profile's palette and forces Ptyxis' dark style (`interface-style`):
+  otherwise it follows the desktop's light color-scheme and shows the
+  palette's `[Light]` variant. A palette ID is the palette's file name without `.palette`,
+  e.g. built-in `dracula` or `Tokyo Night Moon`. With `<palette-file>`
+  (the theme's `ptyxis.palette`), it is first installed as
+  `~/.local/share/org.gnome.Ptyxis/palettes/<palette-id>.palette`. Ptyxis only
+  creates its default profile on first launch, so if none exists yet the helper
+  creates it; otherwise the theme would be skipped on a fresh setup.
+
 ## Neovim and Vim
 
 - **Scheme:** nvim has no theme file: it runs `:colorscheme` with the theme's

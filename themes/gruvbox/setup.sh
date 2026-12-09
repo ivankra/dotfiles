@@ -34,12 +34,5 @@ if hash guake dconf >/dev/null 2>&1; then
   done
 fi
 
-# Ptyxis: install a custom palette (built-in 'Gruvbox' is medium contrast)
-if hash ptyxis dconf >/dev/null 2>&1; then
-  mkdir -p ~/.local/share/org.gnome.Ptyxis/palettes
-  cp -f ~/.config/theme/ptyxis.palette ~/.local/share/org.gnome.Ptyxis/palettes/gruvbox-dark-hard.palette
-  uuid=$(dconf read /org/gnome/Ptyxis/default-profile-uuid | tr -d "'")
-  if [[ -n "$uuid" ]]; then
-    dconf write "/org/gnome/Ptyxis/Profiles/$uuid/palette" "'gruvbox-dark-hard'"
-  fi
-fi
+# Ptyxis: custom palette (built-in 'Gruvbox' is medium contrast)
+~/.dotfiles/themes/ptyxis.sh gruvbox-dark-hard ~/.config/theme/ptyxis.palette
