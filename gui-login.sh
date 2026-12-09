@@ -188,6 +188,15 @@ if [[ -f ~/.config/user-dirs.dirs ]]; then
 fi
 
 # }}}
+# Disable Remmina's applet autostart {{{
+
+# Disable, not delete: Remmina recreates it when missing
+applet=~/.config/autostart/remmina-applet.desktop
+if [[ -f "$applet" ]] && ! grep -qx 'Hidden=true' "$applet"; then
+  echo 'Hidden=true' >>"$applet" && echo "Disabled $applet"
+fi
+
+# }}}
 # Run ~/.local/dotfiles/gui-login.sh {{{
 
 if [[ -x ~/.local/dotfiles/gui-login.sh ]]; then
