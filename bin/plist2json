@@ -1,0 +1,218 @@
+#!/usr/bin/env python3
+"""Converts a plist (XML or binary) to JSON and back (as json2plist).
+
+Usage:
+  plist2json [-1] [FILE.plist] > FILE.json
+  json2plist [-1] [-b] [FILE.json] > FILE.plist     -b: binary, else XML
+
+JSON: indented by 2 spaces, keys sorted, arrays on one line if it stays
+within 120 characters. With -1, one leaf per line:
+  {"key/sub[0]/...": leaf}, \\ escaping / [ ] \\ in keys, empty containers
+  as leaves too; the plist's top level must be a dict.
+Plist types JSON lacks are tagged, so it converts back exactly:
+  {"$data": "<base64>"}  {"$date": "2026-01-02T03:04:05Z"}
+  {"$uid": 1}  {"$real": "nan"|"inf"|"-inf"}
+  and a dict whose only key is one of those: {"$dict": {...}}."""
+
+import argparse
+import base64
+import datetime
+import json
+import math
+import os
+import plistlib
+import re
+import sys
+
+TAGS = {"$data", "$date", "$uid", "$real", "$dict"}
+
+
+def to_json(v):
+    if isinstance(v, dict):
+        j = {k: to_json(x) for k, x in v.items()}
+        return {"$dict": j} if len(j) == 1 and next(iter(j)) in TAGS else j
+    if isinstance(v, list):
+        return [to_json(x) for x in v]
+    if isinstance(v, bytes):
+        return {"$data": base64.b64encode(v).decode()}
+    if isinstance(v, datetime.datetime):  # naive, UTC
+        return {"$date": v.isoformat() + "Z"}
+    if isinstance(v, plistlib.UID):
+        return {"$uid": v.data}
+    if isinstance(v, float) and not math.isfinite(v):
+        return {"$real": str(v)}
+    return v
+
+
+def from_json(j):
+    if j is None:
+        raise ValueError("null: plists have no null")
+    if isinstance(j, list):
+        return [from_json(x) for x in j]
+    if not isinstance(j, dict):
+        return j
+    if len(j) == 1:
+        (tag, v), = j.items()
+        if tag == "$data":
+            return base64.b64decode(v)
+        if tag == "$date":
+            return datetime.datetime.fromisoformat(v.removesuffix("Z"))
+        if tag == "$uid":
+            return plistlib.UID(v)
+        if tag == "$real":
+            return float(v)
+        if tag == "$dict":
+            return {k: from_json(x) for k, x in v.items()}
+    return {k: from_json(x) for k, x in j.items()}
+
+
+WIDTH = 120  # an array is put on one line if that line fits
+
+
+def dumps(j, **kw):
+    return json.dumps(j, sort_keys=True, ensure_ascii=False, allow_nan=False, **kw)
+
+
+def pretty(j, indent=0, used=0):
+    """Indented JSON, arrays on one line if it fits; used: the line's length before j."""
+    pad = " " * (indent + 2)
+    if isinstance(j, list) and j:
+        flat = dumps(j)
+        if used + len(flat) + 1 <= WIDTH:  # + 1: a trailing ","
+            return flat
+        items = [pad + pretty(x, indent + 2, len(pad)) for x in j]
+    elif isinstance(j, dict) and j:
+        items = []
+        for k in sorted(j):
+            head = f"{pad}{dumps(k)}: "
+            items.append(head + pretty(j[k], indent + 2, len(head)))
+    else:
+        return dumps(j)
+    brackets = "[]" if isinstance(j, list) else "{}"
+    return f"{brackets[0]}\n" + ",\n".join(items) + f"\n{' ' * indent}{brackets[1]}"
+
+
+# -1 paths: "key/sub[0]/...", parsed to steps: str keys and int indexes
+
+def escape(key):
+    return re.sub(r"([/\[\]\\])", r"\\\1", key)
+
+
+def leaves(v, path=None):
+    """(path, JSON leaf) pairs of a dict: non-empty dicts and arrays expanded."""
+    if path is None and not isinstance(v, dict):
+        raise ValueError("-1: the top level is not a dict")
+    if isinstance(v, dict) and (v or path is None):
+        for k in sorted(v):
+            yield from leaves(v[k], escape(k) if path is None else f"{path}/{escape(k)}")
+    elif isinstance(v, list) and v:
+        for i, x in enumerate(v):
+            yield from leaves(x, f"{path}[{i}]")
+    else:
+        yield path, to_json(v)
+
+
+def parse_path(path):
+    """"a/b\\\\/c[0]/" -> ["a", "b/c", 0, ""]: a key starts the path and follows each "/"."""
+    steps, key = [], ""
+    for tok in re.findall(r"\\.|\[\d+\]|.", path, re.S):
+        if tok[0] == "\\":
+            if tok[1:] not in ("/", "[", "]", "\\") or key is None:
+                raise ValueError(f"{path}: unexpected {tok!r}")
+            key += tok[1]
+        elif tok == "/":
+            if key is not None:
+                steps.append(key)
+            key = ""
+        elif tok[0] == "[" and len(tok) > 1:
+            if key is not None:
+                steps.append(key)
+            steps.append(int(tok[1:-1]))
+            key = None  # after "]": "/", "[" or the end
+        elif tok in "[]" or key is None:
+            raise ValueError(f"{path}: unexpected {tok!r}")
+        else:
+            key += tok
+    if key is not None:
+        steps.append(key)
+    return steps
+
+
+class Indexes(dict):
+    """An array being built from -1 paths: {index: value}."""
+
+
+def from_leaves(j):
+    """-1's {path: leaf} -> the dict."""
+    root = {}
+    for path, leaf in j.items():
+        steps, node = parse_path(path), root
+        for step, nxt in zip(steps, steps[1:]):
+            kind = Indexes if isinstance(nxt, int) else dict
+            node = node.setdefault(step, kind())
+            if type(node) is not kind:
+                raise ValueError(f"{path}: conflicts with another path")
+        if steps[-1] in node:
+            raise ValueError(f"{path}: conflicts with another path")
+        node[steps[-1]] = from_json(leaf)
+    return unsparse(root, "")
+
+
+def unsparse(v, path):
+    """Indexes -> lists, all the way down."""
+    if isinstance(v, Indexes):
+        if sorted(v) != list(range(len(v))):
+            raise ValueError(f"{path}: array indexes {sorted(v)}, not 0..{len(v) - 1}")
+        return [unsparse(v[i], f"{path}[{i}]") for i in range(len(v))]
+    if type(v) is dict:
+        return {k: unsparse(x, f"{path}/{escape(k)}" if path else escape(k)) for k, x in v.items()}
+    return v
+
+
+def plist_to_json(p, one_line=False):
+    if not one_line:
+        return pretty(to_json(p)) + "\n"
+    lines = [f"  {dumps(path)}: {dumps(leaf)}" for path, leaf in leaves(p)]
+    return "{\n" + ",\n".join(lines) + "\n}\n" if lines else "{}\n"
+
+
+def json_to_plist(text, one_line=False):
+    j = json.loads(text)
+    if one_line and not isinstance(j, dict):
+        raise ValueError("-1: the top level is not an object")
+    return from_leaves(j) if one_line else from_json(j)
+
+
+def main():
+    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap.add_argument("-1", "--one-line", action="store_true", help="JSON as one leaf per line, not hierarchical")
+    ap.add_argument("-b", "--binary", action="store_true", help="json2plist: write a binary plist")
+    ap.add_argument("file", nargs="?", help="input, else stdin")
+    args = ap.parse_args()
+    name = os.path.basename(sys.argv[0])
+
+    with open(args.file, "rb") if args.file else sys.stdin.buffer as fp:
+        data = fp.read()
+    if name == "json2plist":
+        fmt = plistlib.FMT_BINARY if args.binary else plistlib.FMT_XML
+        try:
+            p = json_to_plist(data, args.one_line)
+        except ValueError as e:
+            sys.exit(f"{name}: {e}")
+        try:
+            out = plistlib.dumps(p, fmt=fmt, sort_keys=True)
+        except OverflowError as e:
+            sys.exit(f"{name}: integer out of range: {e}")
+        except (TypeError, ValueError) as e:
+            xml_only = "UID" in str(e) or "control characters" in str(e)
+            sys.exit(f"{name}: {e}" + (" (XML can't hold it: try -b)" if xml_only and not args.binary else ""))
+        sys.stdout.buffer.write(out)
+    else:
+        try:
+            sys.stdout.write(plist_to_json(plistlib.loads(data), args.one_line))
+        except ValueError as e:
+            sys.exit(f"{name}: {e}")
+
+
+if __name__ == "__main__":
+    main()
