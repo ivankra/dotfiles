@@ -560,6 +560,17 @@ if [[ "$(cat "$go_telemetry_mode" 2>/dev/null)" != off ]]; then
 fi
 
 # }}}
+# Docker Hub read-only token for podman: ~/.keys/docker-ro-token.json {{{
+
+# Persistent fallback auth file (the default ${XDG_RUNTIME_DIR}/containers/auth.json
+# is wiped on reboot). Copied, not linked, so `podman login` can't clobber the key.
+podman_auth=~/.config/containers/auth.json
+if [[ -f ~/.keys/docker-ro-token.json && ! -e "$podman_auth" ]]; then
+  mkdir -p -m 0700 "$(dirname "$podman_auth")"
+  (set -x; install -m 0600 ~/.keys/docker-ro-token.json "$podman_auth")
+fi
+
+# }}}
 # ~/.config/theme {{{
 
 # Install/update ~/.config/theme symlink
