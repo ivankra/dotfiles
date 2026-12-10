@@ -122,8 +122,8 @@ config.keys = {
   -- full-screen apps (alt screen: nvim, less...) which have no scrollback there
   bind_or_send('PageUp', 'SHIFT', not_alt_screen, wezterm.action.ScrollByPage(-1)),
   bind_or_send('PageDown', 'SHIFT', not_alt_screen, wezterm.action.ScrollByPage(1)),
-  -- Ctrl+Enter toggles fullscreen, as in ghostty.mac; Alt+Enter reaches the app
-  { key = 'Enter', mods = 'CTRL', action = wezterm.action.ToggleFullScreen },
+  -- F11 toggles fullscreen instead of Alt+Enter
+  { key = 'F11', action = wezterm.action.ToggleFullScreen },
   { key = 'Enter', mods = 'ALT', action = wezterm.action.DisableDefaultAssignment },
   -- Splits as in Ghostty (Linux defaults): Ctrl+Shift+O right, Ctrl+Shift+E down
   { key = 'o', mods = 'CTRL|SHIFT', action = split_right },

@@ -26,3 +26,8 @@ args = ["new-session", "-A", "-s", "alacritty"]
 key = "T"
 mods = "Control|Shift"
 chars = "\u001B[116;6u"
+
+# Fullscreen with F11, as in Ghostty/WezTerm/Kitty
+[[keyboard.bindings]]
+key = "F11"
+action = "ToggleFullscreen"
