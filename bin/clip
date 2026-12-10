@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Copy to or paste from the clipboard, on Wayland, X11 or macOS.
+"""Copy to or paste from the clipboard, on Wayland, X11, macOS or over SSH.
 
   cmd | clip      copy stdin
   clip            paste to stdout
@@ -13,9 +13,13 @@ unless -t is given (text files stay plain text).
 Uses wl-copy/wl-paste on Wayland, else xclip, else xsel (text only) on X11.
 On macOS, pbcopy/pbpaste for text and NSPasteboard via osascript for other
 types; -t also takes UTIs (public.png), which -a lists instead of MIME types.
+
+With no display or no tool for it, over SSH on macOS, or with --osc52: the
+terminal's clipboard via OSC 52, text only.
 """
 
-import argparse, json, mimetypes, os, re, shutil, stat, statistics, subprocess, sys, tempfile
+import argparse, base64, json, mimetypes, os, re, select, shutil, stat, statistics, subprocess, sys
+import tempfile, termios, time, tty
 from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, Inexact, localcontext
 
 # Decimal numbers, not digits in words or versions: v2, x86, 12abc, 1.2.3.
@@ -56,9 +60,20 @@ JXA = {
 }
 
 
+def have_tty():
+    try:
+        os.close(os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY))
+        return True
+    except OSError:
+        return False
+
+
 def detect():
     have = shutil.which
     if sys.platform == "darwin":
+        # Over SSH, pbcopy would fill the remote Mac's clipboard, not ours
+        if os.environ.get("SSH_CONNECTION") and have_tty():
+            return "osc52"
         return "pb"  # not XQuartz's DISPLAY: X11's clipboard isn't the Mac's
     if os.environ.get("WAYLAND_DISPLAY") and have("wl-copy") and have("wl-paste"):
         return "wl"
@@ -66,9 +81,69 @@ def detect():
         return "xclip"
     if os.environ.get("DISPLAY") and have("xsel"):
         return "xsel"
+    # No display (e.g. SSH) or no tool for it: the terminal's clipboard
+    if have_tty():
+        return "osc52"
     if not os.environ.get("DISPLAY") and not os.environ.get("WAYLAND_DISPLAY"):
-        sys.exit("clip: no display: DISPLAY and WAYLAND_DISPLAY are unset")
+        sys.exit("clip: no display (DISPLAY and WAYLAND_DISPLAY are unset) and no terminal")
     sys.exit("clip: no clipboard tool found: install wl-clipboard or xclip")
+
+
+# OSC 52: ESC ] 52 ; c (clipboard) or p (primary) ; base64 or ? (query) ST.
+# Sent to /dev/tty, so it works with stdin and stdout redirected; tmux passes
+# it on with set-clipboard on (tmux.conf).
+OSC52_REPLY = re.compile(rb"\033\]52;[^;]*;([A-Za-z0-9+/=\s]*)(?:\007|\033\\)")
+OSC52_TIMEOUT = float(os.environ.get("CLIP_OSC52_TIMEOUT", "10"))  # time to answer a prompt
+
+
+def osc52_copy(src, primary):
+    data = (src or sys.stdin.buffer).read()
+    seq = b"\033]52;" + (b"p" if primary else b"c") + b";" + base64.b64encode(data) + b"\033\\"
+    try:
+        with open("/dev/tty", "wb", buffering=0) as t:
+            t.write(seq)
+    except OSError as e:
+        sys.exit(f"clip: OSC 52: {e}")
+    return 0
+
+
+def osc52_paste(primary, timeout=OSC52_TIMEOUT):
+    """The clipboard as bytes, asked of the terminal; None if it doesn't answer."""
+    try:
+        fd = os.open("/dev/tty", os.O_RDWR | os.O_NOCTTY)
+    except OSError as e:
+        sys.exit(f"clip: OSC 52: {e}")
+    try:
+        old = termios.tcgetattr(fd)
+        # Raw: the reply isn't echoed or line-buffered. Keys typed before the
+        # reply arrives are read with it, and lost.
+        tty.setraw(fd, termios.TCSANOW)
+        try:
+            os.write(fd, b"\033]52;" + (b"p" if primary else b"c") + b";?\033\\")
+            buf, end = b"", time.monotonic() + timeout
+            while not (m := OSC52_REPLY.search(buf)):
+                left = end - time.monotonic()
+                if left <= 0 or not select.select([fd], [], [], left)[0]:
+                    return None
+                buf += os.read(fd, 65536)
+        finally:
+            termios.tcsetattr(fd, termios.TCSANOW, old)
+    finally:
+        os.close(fd)
+    return base64.b64decode(m.group(1))
+
+
+def paste(tool, primary=False, mime=None, timeout=None):
+    """CompletedProcess with the clipboard's contents in stdout, errors in stderr."""
+    if tool == "osc52":
+        data = osc52_paste(primary, timeout or OSC52_TIMEOUT)
+        if data is None:
+            err = b"clip: no OSC 52 reply: the terminal can't or won't paste\n"
+            return subprocess.CompletedProcess([], 1, b"", err)
+        return subprocess.CompletedProcess([], 0, data, b"")
+    return subprocess.run(
+        command(tool, "paste", primary, mime), capture_output=True, timeout=timeout
+    )
 
 
 def command(tool, action, primary=False, mime=None):
@@ -107,7 +182,7 @@ def copy(argv, src=None):
 
 def dump(tool, primary):
     """Print {type: text, or {"bytes": n} for binary} as JSON."""
-    if tool == "xsel":
+    if tool in ("xsel", "osc52"):
         mimes = ["text/plain"]  # can't list types
     else:
         try:
@@ -120,9 +195,8 @@ def dump(tool, primary):
         mimes = [m for m in r.stdout.decode().split() if m not in META]
     out = {}
     for mime in mimes:
-        argv = command(tool, "paste", primary, None if tool == "xsel" else mime)
         try:
-            r = subprocess.run(argv, capture_output=True, timeout=5)
+            r = paste(tool, primary, None if tool in ("xsel", "osc52") else mime, timeout=5)
         except subprocess.TimeoutExpired:
             out[mime] = {"error": "timeout"}
             continue
@@ -156,7 +230,8 @@ def math(tool, primary, which):
             r"p(100|\d{1,2}(\.\d+)?)", name
         ):
             sys.exit(f"clip: unknown stat {name!r}: use {STATS}, avg or pNN")
-    r = subprocess.run(command(tool, "paste", primary), stdout=subprocess.PIPE)
+    r = paste(tool, primary)
+    sys.stderr.buffer.write(r.stderr)
     if r.returncode:
         return r.returncode
     # Decimal() parses exactly. Exact results need as many digits as the numbers
@@ -231,9 +306,9 @@ def stdin_has_data():
     return stat.S_ISFIFO(mode) or stat.S_ISREG(mode) or stat.S_ISSOCK(mode)
 
 
-def paste_to(argv, path):
+def paste_to(r, path):
     # Read first, so a failed paste leaves no empty or truncated file.
-    r = subprocess.run(argv, stdout=subprocess.PIPE)
+    sys.stderr.buffer.write(r.stderr)
     if r.returncode:
         return r.returncode
     path = os.path.realpath(path)  # replace a link's target, not the link
@@ -282,6 +357,12 @@ def main():
         "-p", "--primary", action="store_true", help="use the primary selection (middle click)"
     )
     p.add_argument(
+        "-5",
+        "--osc52",
+        action="store_true",
+        help="use the terminal's clipboard via OSC 52 escape sequences, even with a clipboard tool",
+    )
+    p.add_argument(
         "-t", "--type", metavar="MIME", help="copy or paste as this type, e.g. image/png"
     )
     mode.add_argument(
@@ -297,7 +378,7 @@ def main():
 
     if args.math is not None and (args.file or args.type):
         p.error("-m takes no FILE or -t")
-    tool = detect()
+    tool = "osc52" if args.osc52 else detect()
     if args.primary and tool == "pb":
         sys.exit("clip: macOS has no primary selection")
     if args.math is not None:
@@ -310,8 +391,9 @@ def main():
     if args.file and not mime:
         guess = mimetypes.guess_type(args.file)[0]
         mime = None if not guess or guess.startswith("text/") else guess
-    if mime and tool == "xsel":
-        sys.exit(f"clip: type {mime} needs wl-clipboard or xclip (using xsel)")
+    if mime and tool in ("xsel", "osc52"):
+        name = "OSC 52" if tool == "osc52" else tool
+        sys.exit(f"clip: type {mime} needs wl-clipboard or xclip (using {name})")
 
     if args.copy or args.paste:
         copying = args.copy
@@ -321,18 +403,26 @@ def main():
         copying = stdin_has_data()
 
     if copying:
+        if tool == "osc52":
+            copy_ = lambda src=None: osc52_copy(src, args.primary)
+        else:
+            copy_ = lambda src=None: copy(command(tool, "copy", args.primary, mime), src)
         if not args.file:
-            return copy(command(tool, "copy", args.primary, mime))
+            return copy_()
         try:
             with open(args.file, "rb") as src:
-                return copy(command(tool, "copy", args.primary, mime), src)
+                return copy_(src)
         except OSError as e:
             sys.exit(f"clip: {e}")
-    argv = command(tool, "paste", args.primary, mime)
     if not args.file:
-        return subprocess.run(argv).returncode
+        if tool == "osc52":
+            r = paste(tool, args.primary)
+            sys.stderr.buffer.write(r.stderr)
+            sys.stdout.buffer.write(r.stdout)
+            return r.returncode
+        return subprocess.run(command(tool, "paste", args.primary, mime)).returncode
     try:
-        return paste_to(argv, args.file)
+        return paste_to(paste(tool, args.primary, mime), args.file)
     except OSError as e:
         sys.exit(f"clip: {e}")
 
