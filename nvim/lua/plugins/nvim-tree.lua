@@ -255,7 +255,7 @@ return {
           group_empty = true,
           -- Don't add weird highlights to README/Makefile/etc
           special_files = {},
-          highlight_git = "all",
+          highlight_git = "name", -- file icons keep their own colors
           icons = {
             git_placement = "right_align",
             -- Without a Nerd Font: no folder icons, > / v arrows.
