@@ -24,7 +24,7 @@
     sw = switch
 
     # Combined pull and push
-    pp = !git pull && git push
+    pp = "!f() { git pull \"$@\" && git push \"$@\"; }; f"
     # Aggressive git gc with pruning and dropping reflog
     compact = !git -c gc.reflogExpire=now -c gc.reflogExpireUnreachable=now -c gc.rerereresolved=0 -c gc.rerereunresolved=0 -c gc.pruneExpire=now gc --prune=now
     # Check out a commit (default HEAD) as detached HEAD (or: git checkout --detach)
