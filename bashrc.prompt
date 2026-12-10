@@ -162,6 +162,11 @@ __bashrc_precmd() {
     printf '\033]7;file://%s%s\007' "$HOSTNAME" "$__bashrc_osc7_url"
   fi
 
+  # iTerm2: user@host (OSC 1337), for its automatic profile switching
+  if [[ "$TERM_PROGRAM" == iTerm.app || "$LC_TERMINAL" == iTerm2 ]]; then
+    printf '\033]1337;RemoteHost=%s@%s\007' "$USER" "$HOSTNAME"
+  fi
+
   __bashrc_history_append
 
   # Killed by a signal, which may leave the terminal in a bad state.

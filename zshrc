@@ -226,12 +226,6 @@ case $TERM in
   xterm*|rxvt*|tmux*|screen*|alacritty*|wezterm*|foot*|gnome*|vte*) __zshrc_osc=1;;
 esac
 
-# iTerm2's integration: sends its own marks and cwd (OSC 133, 1337).
-# Also sets ITERM_SHELL_INTEGRATION_INSTALLED checked below.
-if [[ "$OSTYPE" == darwin* && "$TERM_PROGRAM" == iTerm.app ]]; then
-  source ~/.dotfiles/iterm2/iterm2_shell_integration.zsh
-fi
-
 # Ghostty's script reads this at the first prompt
 if [[ -n $GHOSTTY_SHELL_FEATURES ]]; then
   GHOSTTY_SHELL_FEATURES=${${GHOSTTY_SHELL_FEATURES//title/}//cursor/}
@@ -334,6 +328,15 @@ if (( __zshrc_osc7 && ! ${precmd_functions[(I)__vte_osc7]} )); then
   add-zsh-hook precmd __zshrc_osc7_precmd
   # macOS Terminal.app's own (/etc/zshrc_Apple_Terminal), sent twice otherwise
   add-zsh-hook -d precmd update_terminal_cwd
+fi
+
+# }}}
+
+# iTerm2: user@host (OSC 1337), for its automatic profile switching {{{
+
+if [[ $TERM_PROGRAM == iTerm.app || $LC_TERMINAL == iTerm2 ]]; then
+  __zshrc_iterm2_precmd() { print -n "\e]1337;RemoteHost=$USERNAME@$HOST\a" }
+  add-zsh-hook precmd __zshrc_iterm2_precmd
 fi
 
 # }}}

@@ -395,11 +395,6 @@ if [[ -n "$BASH_VERSION" && -z "$__bashrc_prompt_installed" ]]; then
       fi
       return 0
     }
-
-    # After ours, so its bundled bash-preexec stays disabled
-    if [[ "$OSTYPE" == darwin* && "$TERM_PROGRAM" == iTerm.app ]]; then
-      source ~/.dotfiles/iterm2/iterm2_shell_integration.bash
-    fi
   fi
 fi
 
