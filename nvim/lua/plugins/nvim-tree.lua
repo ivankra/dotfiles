@@ -224,6 +224,16 @@ return {
           -- Do not filter out hidden/ignored files by default (toggle with H/I)
           dotfiles = false,
           git_ignored = false,
+          -- Prevent update_focused_file from open unfolding extra dirs it finds via ../ symlinks
+          custom = function(path)
+            local st = vim.uv.fs_lstat(path)
+            if not st or st.type ~= "link" then
+              return false
+            end
+            local target = vim.uv.fs_realpath(path)
+            local parent = vim.uv.fs_realpath(vim.fs.dirname(path))
+            return target ~= nil and parent ~= nil and vim.startswith(parent .. "/", target .. "/")
+          end,
         },
         filesystem_watchers = {
           enable = true,
