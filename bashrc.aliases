@@ -107,6 +107,8 @@ fi
 
 if [[ "$OSTYPE" == darwin* ]]; then
   alias ls='ls -G'
+  # macOS 27.2+ top is setuid, ignores TERMINFO: fails on xterm-ghostty, xterm-kitty
+  alias top='TERM=xterm-256color top'
 
   function rsync {
     # Mac's stock /usr/bin/rsync doesn't have --info (rsync 3.1+).
