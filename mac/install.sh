@@ -50,6 +50,20 @@ install_iterm2() {
   verify_and_move iTerm.app H7V7XYVQ7D "$app"  # George Nachman
 }
 
+install_karabiner() {
+  local app=/Applications/Karabiner-Elements.app tag
+  # A .pkg: installs as root to /Applications and /Library (a driver,
+  # daemons), whatever --user or --system says
+  tag=$(redirect https://github.com/pqrs-org/Karabiner-Elements/releases/latest)
+  tag=${tag##*/}  # vVERSION
+  up_to_date "$app" "${tag#v}" && return
+  fetch "https://github.com/pqrs-org/Karabiner-Elements/releases/download/$tag/Karabiner-Elements-${tag#v}.dmg" Karabiner-Elements.pkg
+  verify_and_install_pkg Karabiner-Elements.pkg G43BCU2T37  # Fumihiko Takayama
+  # The first time, it walks through allowing its driver and Input Monitoring
+  echo "Opening $app"
+  open "$app"
+}
+
 install_linearmouse() {
   local app tag
   app=$(app_path LinearMouse.app)
@@ -166,6 +180,20 @@ verify_and_move() {
   /System/Library/Frameworks/CoreServices.framework/Frameworks/LaunchServices.framework/Support/lsregister -f "$3"
   mdimport "$3"
   echo "Installed $3 $(defaults read "$3/Contents/Info" CFBundleShortVersionString)"
+}
+
+# verify_and_install_pkg PKG TEAM: installs $TMP/PKG, if signed and notarized
+verify_and_install_pkg() {
+  local sig
+  echo "Checking it's signed by team $2 and notarized"
+  sig=$(pkgutil --check-signature "$TMP/$1")
+  if [[ "$sig" != *"Developer ID Installer: "*"($2)"* ]]; then
+    echo "$1: not signed by team $2" >&2
+    exit 1
+  fi
+  spctl --assess --type install "$TMP/$1"
+  echo "Installing $1 (sudo)"
+  sudo installer -pkg "$TMP/$1" -target /
 }
 
 # link_cli APP NAME: ~/.local/bin/NAME to APP's Contents/MacOS/NAME

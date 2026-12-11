@@ -113,6 +113,11 @@ defaults_shortcuts() {
   hotkey 119 off 65535 19 262144    # Switch to Desktop 2: Ctrl-2
   hotkey 190 off 113 12 8388608     # Quick Note: Fn-Q
 
+  # Window > Move & Resize quarters: Ctrl-Opt-Cmd-U/I/J/K (as Rectangle); sent
+  # by mac/karabiner for Win+arrow combos. ^ Ctrl, ~ Option, @ Cmd
+  defaults write NSGlobalDomain NSUserKeyEquivalents -dict-add \
+    "Top Left" '^~@u' "Top Right" '^~@i' "Bottom Left" '^~@j' "Bottom Right" '^~@k'
+
   # Option-Cmd-F5 (Accessibility Shortcuts): nothing in it
   fda_write com.apple.universalaccess axShortcutExposedFeatures -dict \
     feature.displayFilters -bool false feature.fullKeyboardAccess -bool false \

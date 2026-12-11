@@ -18,3 +18,9 @@ fi
 # older ~/.config. It saves to the link's target, so a link stays a link.
 setup_ln mac/linearmouse.json ~/"Library/Application Support/linearmouse/linearmouse.json"
 setup_ln mac/linearmouse.json ~/.config/linearmouse/linearmouse.json
+
+# Karabiner watches the dir, so link it, not the file
+setup_ln mac/karabiner ~/.config/karabiner
+
+# Last: it restarts the Dock
+~/.dotfiles/mac/defaults.sh

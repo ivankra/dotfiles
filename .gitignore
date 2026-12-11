@@ -9,3 +9,5 @@ jupyter/token
 setup.vars
 # :helptags output (lazy.nvim runs it on plugin install/update)
 **/doc/tags
+# Karabiner-Elements daily backups of karabiner.json (git keeps its history)
+mac/karabiner/automatic_backups/
