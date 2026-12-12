@@ -238,8 +238,12 @@ return {
         filesystem_watchers = {
           enable = true,
         },
-        -- Same for files in a deleted folder
-        actions = { remove_file = { close_window = false } },
+        actions = {
+          -- Keep the width you dragged/resized it to, not reset it to view.width
+          open_file = { resize_window = false },
+          -- Same for files in a deleted folder
+          remove_file = { close_window = false },
+        },
         update_focused_file = {
           enable = true, -- automatically focus on current buffer's file
         },
