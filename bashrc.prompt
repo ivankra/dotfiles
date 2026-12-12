@@ -133,6 +133,12 @@ __bashrc_precmd() {
   fi
   __bashrc_cmd_text=
 
+  # Killed by a signal (e.g. Ctrl-C): fix the terminal.
+  # Before OSC 7, as VTE may forget the directory.
+  if [[ -n "$ran" ]] && (( status > 128 && status < 160 )); then
+    __bashrc_fix_tty
+  fi
+
   # OSC 133: previous command done (D;status), prompt starts (A).
   # Here, not in PS1: before the $? line below, and not replayed when
   # PS1 is redrawn.
@@ -168,11 +174,6 @@ __bashrc_precmd() {
   fi
 
   __bashrc_history_append
-
-  # Killed by a signal, which may leave the terminal in a bad state.
-  if [[ -n "$ran" ]] && (( status > 128 && status < 160 )); then
-    __bashrc_fix_tty
-  fi
 
   # Pass $? on to later PROMPT_COMMAND entries.
   return "$status"
