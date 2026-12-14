@@ -131,7 +131,7 @@ return {
   -- TODO: once on nvim 0.13+, drop this and modules/hotreload.nvim; check the
   -- built-in watcher works and plugin/autocmds.lua's checktime still fits.
   {
-    "diogo464/hotreload.nvim",
+    "ivankra/hotreload.nvim",
     dev = true,
     lazy = false,
     cond = vim.fn.has("nvim-0.10") == 1 and vim.fn.has("nvim-0.13") == 0,

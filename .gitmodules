@@ -48,7 +48,7 @@
 	url = https://github.com/axkirillov/hbac.nvim.git
 [submodule "modules/hotreload.nvim"]
 	path = modules/hotreload.nvim
-	url = https://github.com/diogo464/hotreload.nvim
+	url = https://github.com/ivankra/hotreload.nvim
 [submodule "modules/kanagawa.nvim"]
 	path = modules/kanagawa.nvim
 	url = https://github.com/rebelot/kanagawa.nvim.git
