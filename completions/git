@@ -1,0 +1,55 @@
+# git completion plus files where it offers only refs (diff, show, log,
+# checkout, reset, grep, ...): `git diff m<TAB>` -> main, Makefile.
+# Shadows the system file, so sources it. zsh's _git already does this: skip.
+[[ -z $ZSH_VERSION && -f /usr/share/bash-completion/completions/git ]] || return
+source /usr/share/bash-completion/completions/git
+
+# Add files matching $cur to COMPREPLY, unless it is an option, ref:path or
+# a..b. git's completion is -o nospace: add the trailing space or / ourselves.
+# "my f: add none, so bash falls back to its own file completion, which
+# handles the open quote (our my\ file would be wrong inside it).
+__dot_git_files () {
+  [[ $cur == [-\"\']* || $cur == *:* || $cur == *..* ]] && return
+  local dequoted_word f q
+  __git_dequote "$cur"  # my\ fi -> my fi
+  while IFS= read -r f; do
+    [[ $f == .git ]] && continue
+    printf -v q %q "$f"
+    [[ -d $f ]] && COMPREPLY+=("$q/") || COMPREPLY+=("$q ")
+  done < <(compgen -f -- "$dequoted_word")
+}
+
+# Define <name>_orig as a copy of the system's <name>, for ours to call.
+__dot_git_orig () { eval "${1}_orig () $(declare -f "$1" | tail -n +2)"; }
+
+# diff, show, difftool, log, ...: __git_complete_revlist calls this too
+__dot_git_orig __git_complete_revlist_file
+__git_complete_revlist_file () { __git_complete_revlist_file_orig; __dot_git_files; }
+
+# Each skips after --: the system returns nothing there, so bash falls back
+# to its own file completion.
+__dot_git_orig _git_checkout
+_git_checkout () {
+  _git_checkout_orig
+  __git_has_doubledash && return
+  # new branch name or start point: refs only
+  [[ -n $(__git_find_on_cmdline "-b -B -d --detach --orphan -t --track") ]] ||
+    __dot_git_files
+}
+
+__dot_git_orig _git_reset
+_git_reset () {
+  _git_reset_orig
+  __git_has_doubledash && return
+  # these take no paths
+  [[ -n $(__git_find_on_cmdline "--soft --hard --merge --keep") ]] ||
+    __dot_git_files
+}
+
+__dot_git_orig _git_grep
+_git_grep () {
+  _git_grep_orig
+  __git_has_doubledash && return
+  # the pattern: first word, or an option's argument (-e, -f)
+  (( cword == __git_cmd_idx + 1 )) || [[ $prev == -* ]] || __dot_git_files
+}
