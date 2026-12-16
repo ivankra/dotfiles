@@ -33,6 +33,9 @@ GUI apps:
   * [`vscode`](vscode/): [Visual Studio Code](https://code.visualstudio.com)
   * [`zed`](zed/): [Zed](https://github.com/zed-industries/zed), collaborative code editor built in Rust, GPU-accelerated GUI (Vulkan), integration with AI agents.
 
+Tools:
+  * [`yt-dlp`](yt-dlp/): [yt-dlp](https://github.com/yt-dlp/yt-dlp) (git master) + ffmpeg + deno
+
 ## Running
 
 Run `make` in a subdirectory to build an image and install its launcher
