@@ -77,46 +77,68 @@ defaults_keyboard() {
   defaults write com.apple.TextInputMenu visible -bool true
 }
 
-# hotkey ID on|off|- ASCII KEYCODE MODIFIERS: System Settings > Keyboard
-# Shortcuts; "-": no "enabled" key, as System Settings leaves some.
-# ASCII 65535: none. Modifiers: Shift 0x20000, Ctrl 0x40000, Option 0x80000,
-# Cmd 0x100000; arrow keys add 0xA00000, F-keys 0x800000.
+# Virtual keycodes (Carbon kVK_*, ANSI layout)
+readonly KeyD=2 KeyQ=12 Key1=18 Key2=19 Slash=44 Space=49
+readonly F1=122 F2=120 F3=99 F4=118 F5=96 F6=97 F7=98 F8=100 F11=103
+readonly Left=123 Right=124 Down=125 Up=126
+# Modifier flags. Arrow keys also carry Fn and numeric pad (0x200000) flags;
+# F-keys carry Fn. Used by name in hotkey's MODS: Ctrl+Cmd+Arrow.
+readonly Shift=0x20000 Ctrl=0x40000 Option=0x80000 Cmd=0x100000
+readonly Fn=0x800000 Arrow=0xA00000
+
+# Sets a shortcut from System Settings > Keyboard > Keyboard Shortcuts.
+#   hotkey ID STATE MODS KEY [CHAR]
+#   ID     the shortcut's number in com.apple.symbolichotkeys
+#   STATE  on, off, or - to leave "enabled" unset
+#   MODS   modifiers from above, joined by +: Shift+Cmd
+#   KEY    a keycode from above: Space
+#   CHAR   the character the key types; omitted for arrows, F-keys, Ctrl-digits
 hotkey() {
-  local enabled=
-  case $2 in
+  local id=$1 state=$2 mods=$(($3)) key=$(($4)) char=65535 enabled=''
+  if (($# > 4)); then
+    char=$(printf %d "'$5")
+  fi
+  case $state in
     on) enabled='<key>enabled</key><true/>' ;;
     off) enabled='<key>enabled</key><false/>' ;;
     -) ;;
-    *) echo "hotkey $1: $2: not on, off or -" >&2; return 1 ;;
+    *) echo "hotkey $id: $state: not on, off or -" >&2; return 1 ;;
   esac
-  defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$1" \
-    "<dict>$enabled<key>value</key><dict><key>parameters</key><array><integer>$3</integer><integer>$4</integer><integer>$5</integer></array><key>type</key><string>standard</string></dict></dict>"
+  defaults write com.apple.symbolichotkeys AppleSymbolicHotKeys -dict-add "$id" \
+    "<dict>$enabled<key>value</key><dict><key>parameters</key><array><integer>$char</integer><integer>$key</integer><integer>$mods</integer></array><key>type</key><string>standard</string></dict></dict>"
 }
 
 defaults_shortcuts() {
-  # Mission Control, spaces: Ctrl-Cmd-arrows (with Shift: slowly), not
-  # Ctrl-arrows, which then reach apps (tmux, nvim, terminal splits)
-  hotkey 32 on 65535 126 11796480   # Mission Control: Ctrl-Cmd-Up
-  hotkey 34 on 65535 126 11927552
-  hotkey 33 on 65535 125 11796480   # Application windows: Ctrl-Cmd-Down
-  hotkey 35 on 65535 125 11927552
-  hotkey 79 - 65535 123 11796480   # Move left a space: Ctrl-Cmd-Left
-  hotkey 80 - 65535 123 11927552
-  hotkey 81 - 65535 124 11796480   # Move right a space: Ctrl-Cmd-Right
-  hotkey 82 - 65535 124 11927552
+  # Mission Control, spaces: Ctrl-Cmd-arrows, not Ctrl-arrows
+  # Each action has a second ID, its Shift (slow animation) variant: off.
+  hotkey 32 on Ctrl+Cmd+Arrow Up           # Mission Control
+  hotkey 34 off Ctrl+Cmd+Shift+Arrow Up
+  hotkey 33 on Ctrl+Cmd+Arrow Down         # Application windows
+  hotkey 35 off Ctrl+Cmd+Shift+Arrow Down
+  hotkey 79 on Ctrl+Cmd+Arrow Left         # Move left a space
+  hotkey 80 off Ctrl+Cmd+Shift+Arrow Left
+  hotkey 81 on Ctrl+Cmd+Arrow Right        # Move right a space
+  hotkey 82 off Ctrl+Cmd+Shift+Arrow Right
 
   # Off, so apps get them
-  hotkey 36 off 65535 103 8388608   # Show Desktop: F11 (terminal fullscreen)
-  hotkey 64 off 32 49 1048576       # Spotlight: Cmd-Space
-  hotkey 98 off 47 44 1179648       # Show Help menu: Shift-Cmd-/
-  hotkey 118 off 65535 18 262144    # Switch to Desktop 1: Ctrl-1
-  hotkey 119 off 65535 19 262144    # Switch to Desktop 2: Ctrl-2
-  hotkey 190 off 113 12 8388608     # Quick Note: Fn-Q
+  hotkey 36 off Fn F11               # Show Desktop (F11: terminal fullscreen)
+  hotkey 52 off Option+Cmd KeyD d    # Turn Dock hiding on/off
+  hotkey 59 off Fn+Cmd F5            # VoiceOver
+  hotkey 64 off Cmd Space ' '        # Spotlight
+  hotkey 65 off Option+Cmd Space ' ' # Finder search window
+  hotkey 70 off Ctrl+Cmd KeyD d      # Look up in Dictionary
+  hotkey 98 off Shift+Cmd Slash /    # Show Help menu
+  hotkey 118 off Ctrl Key1           # Switch to Desktop 1
+  hotkey 119 off Ctrl Key2           # Switch to Desktop 2
+  hotkey 190 off Fn KeyQ q           # Quick Note
 
-  # Window > Move & Resize quarters: Ctrl-Opt-Cmd-U/I/J/K (as Rectangle); sent
-  # by mac/karabiner for Win+arrow combos. ^ Ctrl, ~ Option, @ Cmd
+  # Window > Move & Resize quarters: Ctrl-Opt-Cmd-U/I/J/K (as Rectangle)
+  # sent by mac/karabiner for Win+arrow combos. ^ Ctrl, ~ Option, @ Cmd
   defaults write NSGlobalDomain NSUserKeyEquivalents -dict-add \
     "Top Left" '^~@u' "Top Right" '^~@i' "Bottom Left" '^~@j' "Bottom Right" '^~@k'
+  # Edit > Emoji & Symbols: no Ctrl-Cmd-Space, so apps get it. "\0": no key
+  defaults write NSGlobalDomain NSUserKeyEquivalents -dict-add \
+    "Emoji & Symbols" '\0'
 
   # Option-Cmd-F5 (Accessibility Shortcuts): nothing in it
   fda_write com.apple.universalaccess axShortcutExposedFeatures -dict \
@@ -130,14 +152,15 @@ defaults_shortcuts() {
     feature.voiceControl -bool false feature.voiceOver -bool false feature.zoom -bool false
   # Shift five times: no Sticky Keys
   fda_write com.apple.universalaccess useStickyKeysShortcutKeys -bool false
-  # Ctrl-F2..F6 (move focus to the menu bar, Dock, window, toolbar, floating
-  # window): off, so apps get them. "sybmolichotkey": Apple's spelling
-  fda_write com.apple.universalaccess UserAssignableHotKeys -array \
-    '<dict><key>enabled</key><false/><key>key</key><integer>120</integer><key>modifier</key><integer>8650752</integer><key>sybmolichotkey</key><integer>7</integer></dict>' \
-    '<dict><key>enabled</key><false/><key>key</key><integer>99</integer><key>modifier</key><integer>8650752</integer><key>sybmolichotkey</key><integer>8</integer></dict>' \
-    '<dict><key>enabled</key><false/><key>key</key><integer>118</integer><key>modifier</key><integer>8650752</integer><key>sybmolichotkey</key><integer>9</integer></dict>' \
-    '<dict><key>enabled</key><false/><key>key</key><integer>96</integer><key>modifier</key><integer>8650752</integer><key>sybmolichotkey</key><integer>10</integer></dict>' \
-    '<dict><key>enabled</key><false/><key>key</key><integer>97</integer><key>modifier</key><integer>8650752</integer><key>sybmolichotkey</key><integer>11</integer></dict>'
+  # Ctrl-F1..F8: off, so apps get them. ID:key; F1 keyboard access, F2..F6
+  # move focus to the menu bar, Dock, window, toolbar, floating window, F7
+  # change how Tab moves focus, F8 move focus to status menus.
+  # "sybmolichotkey": Apple's spelling
+  local focus=() pair
+  for pair in 12:$F1 7:$F2 8:$F3 9:$F4 10:$F5 11:$F6 13:$F7 57:$F8; do
+    focus+=("<dict><key>enabled</key><false/><key>key</key><integer>${pair#*:}</integer><key>modifier</key><integer>$((Fn+Ctrl))</integer><key>sybmolichotkey</key><integer>${pair%:*}</integer></dict>")
+  done
+  fda_write com.apple.universalaccess UserAssignableHotKeys -array "${focus[@]}"
 }
 
 defaults_mouse() {
