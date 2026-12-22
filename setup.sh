@@ -646,7 +646,7 @@ touch "$tig_history"
 chmod 0600 "$tig_history"
 
 # }}}
-# Symlink ~/.cache, ~/.local/share/{containers,flatpak} into /xfs {{{
+# Symlink caches and other bulky regenerable dirs into /xfs {{{
 
 setup_xfs_symlinks() {
   local xfsroot="/xfs"
@@ -663,7 +663,7 @@ setup_xfs_symlinks() {
     fi
     if ! [[ -d "$xfshome" ]]; then
       # Remove possible dead symlinks, unless it seems like xfs isn't mounted
-      for it in ~/.local/share/{containers,flatpak} ~/.cache; do
+      for it in ~/.local/share/{containers,flatpak,nix,uv} ~/.cache ~/.go; do
         if [[ -L "$it" && ! -d "$it" ]]; then
           if [[ "$(readlink "$it")" == $xfsroot/* ]] && fgrep " $xfsroot " /etc/fstab >/dev/null 2>&1; then
             continue
@@ -685,8 +685,11 @@ setup_xfs_symlinks() {
 
   for it in \
       "$xfshome/cache=$HOME/.cache" \
+      "$xfshome/go=$HOME/.go" \
       "$xfshome/containers=$HOME/.local/share/containers" \
-      "$xfshome/flatpak=$HOME/.local/share/flatpak"; do
+      "$xfshome/flatpak=$HOME/.local/share/flatpak" \
+      "$xfshome/nix=$HOME/.local/share/nix" \
+      "$xfshome/uv=$HOME/.local/share/uv"; do
     local src="${it#*=}"
     local target="${it%=*}"
     if ! [[ -d "$target" ]]; then
