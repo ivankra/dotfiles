@@ -29,6 +29,7 @@ return {
   {
     "smart-splits-nvim/smart-splits.nvim",
     dev = true,
+    cond = vim.fn.has("nvim-0.11") == 1,
     lazy = false, -- the backend sets tmux's @pane-is-vim when loaded
     dependencies = {
       { "smart-splits-nvim/backend-tmux", name = "smart-splits-backend-tmux", dev = true },
