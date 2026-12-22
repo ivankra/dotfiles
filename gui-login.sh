@@ -177,7 +177,6 @@ for name in Downloads share Documents Music Videos; do
   rm -f "$bookmarks.new"
 done
 
-echo en_US >~/.config/user-dirs.locale
 if [[ -f ~/.config/user-dirs.dirs ]]; then
   sed -i -e 's|XDG_DOWNLOAD_DIR=.*|XDG_DOWNLOAD_DIR="$HOME/Downloads"|' ~/.config/user-dirs.dirs
   for var in MUSIC:Music VIDEOS:Videos PUBLICSHARE:share; do

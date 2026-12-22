@@ -798,6 +798,9 @@ if [[ $UID != 0 ]] && is_linux; then
   # Exec has no absolute path, so this is fine for /etc/skel too
   setup_cp gui-login.desktop ~/.config/autostart/dotfiles-gui-login.desktop
 
+  # Overrides the one in /etc/xdg/autostart
+  setup_cp user-dirs-update-gtk.desktop ~/.config/autostart/user-dirs-update-gtk.desktop
+
   # No desktop session yet, e.g. a new user or /etc/skel: gui-login.sh runs
   # gui-setup.sh on the first GUI login. dconf db for GNOME/Cinnamon/MATE,
   # Plasma and Xfce keep their settings elsewhere. gnome-initial-setup-done:

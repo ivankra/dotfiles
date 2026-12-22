@@ -1,0 +1,6 @@
+[Desktop Entry]
+Type=Application
+Name=User folders update
+Comment=Disabled: asks to rename Desktop, Downloads etc when the language changes
+Exec=xdg-user-dirs-gtk-update
+Hidden=true
