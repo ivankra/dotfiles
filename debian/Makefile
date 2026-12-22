@@ -19,7 +19,7 @@ SHELL_PACKAGES = $(patsubst %.sh,%,$(wildcard *.sh))
 # Docker packages that build Architecture: all debs, so have no per-arch
 # targets. Every other Docker package is buildable for each of ARCHES.
 ARCH_INDEP_PACKAGES = auto-chrony auto-resize-disk cinnamon-user-hostname \
-	vm-scroll vm-share
+	etc-issue vm-scroll vm-share
 ARCH_DEP_PACKAGES = $(filter-out $(ARCH_INDEP_PACKAGES),$(DOCKER_PACKAGES))
 ARCHES = amd64 arm64
 
