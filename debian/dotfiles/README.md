@@ -21,7 +21,7 @@ to run with uncommitted changes to tracked files.
   ├── dotfiles.git          # bare repo, shallow, "dotfiles" tag at the packaged commit
   └── modules.tar.gz        # submodules' files, no .git
 
-    ↓ dotfiles-update.sh (postinst, systemd service at boot, adduser.local)
+    ↓ dotfiles-update.sh (postinst, systemd service at boot, adduser.local, useradd hook)
 
 /var/lib/dotfiles/modules/<name>/   # unpacked modules.tar.gz, shared by all users
 
@@ -47,7 +47,8 @@ submodules on the development machine.
       took a minute on SD cards
   4. Includes Firefox policies.json for system-wide install as well
   5. Creates DEBIAN control files and maintainer scripts (preinst, postinst,
-     prerm, postrm), systemd service, `/usr/local/sbin/adduser.local`.
+     prerm, postrm), systemd service, `/usr/local/sbin/adduser.local`,
+     `/etc/shadow-maint/useradd-post.d/dotfiles`.
   6. Makes `/usr/local/share/dotfiles/` read-only. dpkg keeps existing
      directories' modes on upgrade, so postinst redoes it.
   7. Package version: `YYYYMMDD.HHMM.<commit-hash-8>`
@@ -56,7 +57,7 @@ submodules on the development machine.
 
 Installed as `/usr/local/libexec/dotfiles-update.sh`.
 
-Started as root (postinst, systemd service, adduser.local), in two phases:
+Started as root (postinst, systemd service, adduser.local, useradd hook), in two phases:
 `root_main` picks the users, then reruns the script as each of them
 (`sudo -u <user> dotfiles-update.sh --as-user`) for `user_main`, which
 does everything in that user's home. Root never touches files in user homes.
@@ -64,6 +65,9 @@ does everything in that user's home. Root never touches files in user homes.
 Runs under a lock, so postinst, the boot service and adduser.local never
 overlap. Each user's part has a 5 minute limit: it runs the user's own
 setup.sh under that lock, and a hang would block apt and adduser.
+At boot it runs before logins open (`systemd-user-sessions.service`), so a
+first GUI login finds everything set up. Logins wait for it, 1 minute at most.
+
 `dotfiles-update.sh --force` unpacks and reclones everything; `--user <name>`
 only sets up that user.
 
@@ -89,8 +93,10 @@ only sets up that user.
     - A failure skips that user only; logged, retried on next run
 
   3. **New users**: `/usr/local/sbin/adduser.local` runs `dotfiles-update.sh --user <name>`
-     right after adduser(8) creates an account. Accounts made by other tools
-     (useradd, LDAP) are set up on the next run, e.g. at boot.
+     right after adduser(8) creates an account, and
+     `/etc/shadow-maint/useradd-post.d/dotfiles` does after `useradd -m`
+     (e.g. Ansible's `user` module). Other accounts (LDAP, `useradd` without
+     a home) are set up on the next run, e.g. at boot.
      System accounts (UID < 1000) are skipped before taking the lock.
      The package refuses to install over an adduser.local it doesn't own.
      /etc/skel/ is not used: older versions regenerated it, deleting Debian's

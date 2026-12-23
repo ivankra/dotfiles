@@ -162,7 +162,11 @@ repoint_links() {
 clone_repo() (
   local repo="$HOME/.dotfiles" new="$HOME/.dotfiles.new"
   set -x
-  pkg_git clone -q -c advice.detachedHead=false -b dotfiles "$PKG_REPO" "$new"
+  # -u: upload-pack runs without our -c (git unsets GIT_CONFIG_PARAMETERS for
+  # local transport), and older git (2.47) checks ownership there
+  pkg_git clone -q -c advice.detachedHead=false \
+    -u "git -c safe.directory=$PKG_REPO upload-pack" \
+    -b dotfiles "$PKG_REPO" "$new"
   echo "$MANAGED_MSG" >"$new/MANAGED"  # untracked on purpose: shows in git status
   swap_in "$new" "$repo"
 )

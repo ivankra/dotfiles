@@ -126,12 +126,20 @@ EOF
 install -D -m 0644 /dev/stdin "$PKGDIR/lib/systemd/system/dotfiles-update.service" <<EOF
 [Unit]
 Description=Update ~/.dotfiles directories for all users
-After=local-fs.target remote-fs.target getty.target zfs.target
+# Home directories, user database. xfs.mount: /xfs is nofail, so not in local-fs.target
+After=local-fs.target remote-fs.target nss-user-lookup.target home.mount xfs.mount
+# Before anyone but root can log in: display managers and gettys start after
+# this unit, sshd refuses users until then. Only ordering: if we fail or time
+# out, boot goes on.
+Before=systemd-user-sessions.service
 
 [Service]
 ExecStart=/usr/local/libexec/dotfiles-update.sh
-# Not oneshot: multi-user.target would wait for it, with no timeout
-Type=exec
+# oneshot: Before= waits for the script to finish, not just to start
+Type=oneshot
+# Logins wait for us, and oneshot has no timeout by default. Next boot retries.
+TimeoutStartSec=55s
+TimeoutStopSec=5s
 
 [Install]
 WantedBy=multi-user.target
@@ -150,6 +158,24 @@ if ! [[ "$2" =~ ^[0-9]+$ && "$2" -ge 1000 ]]; then
 fi
 if ! /usr/local/libexec/dotfiles-update.sh --user "$1"; then
   echo "Warning: dotfiles setup for $1 failed, will retry on next run" >&2
+fi
+exit 0
+EOF
+
+# useradd(8) runs this as root after creating an account and its home, with
+# ACTION=useradd SUBJECT=<user>. For tools that don't use adduser, e.g. Ansible.
+# adduser(8) calls useradd too, but makes the home later: adduser.local's job.
+install -D -m 0755 /dev/stdin "$PKGDIR/etc/shadow-maint/useradd-post.d/dotfiles" <<'EOF'
+#!/bin/bash
+# From the dotfiles package: set up the new user's ~/.dotfiles right away.
+# Never fails useradd: on error the next run (e.g. at boot) retries.
+export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+IFS=: read -r _ _ uid _ _ home _ < <(getent passwd "$SUBJECT")
+if ! [[ "$uid" =~ ^[0-9]+$ && "$uid" -ge 1000 && -d "$home" ]]; then
+  exit 0
+fi
+if ! /usr/local/libexec/dotfiles-update.sh --user "$SUBJECT"; then
+  echo "Warning: dotfiles setup for $SUBJECT failed, will retry on next run" >&2
 fi
 exit 0
 EOF
