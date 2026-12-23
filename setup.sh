@@ -537,6 +537,17 @@ if is_linux; then
 fi
 
 # }}}
+# ~/.local/share/mime: file types by name (*.pub, *.ts, ...) {{{
+
+if is_linux; then
+  setup_ln mime-packages.xml ~/.local/share/mime/packages/dotfiles.xml
+  if hash update-mime-database >/dev/null 2>&1 &&
+     ! [[ ~/.local/share/mime/mime.cache -nt ~/.dotfiles/mime-packages.xml ]]; then
+    (set -x; update-mime-database ~/.local/share/mime)
+  fi
+fi
+
+# }}}
 # Go telemetry off {{{
 
 # What `go telemetry off` writes. Default mode "local" collects usage counters

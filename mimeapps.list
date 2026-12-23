@@ -158,6 +158,7 @@ text/x-rst=nvim-qt.desktop
 text/x-scala=nvim-qt.desktop
 text/x-shellscript=nvim-qt.desktop
 text/x-tex=nvim-qt.desktop
+text/x-typescript=nvim-qt.desktop
 video/3gp=mpv.desktop
 video/3gpp2=mpv.desktop
 video/3gpp=mpv.desktop

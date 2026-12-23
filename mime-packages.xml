@@ -1,0 +1,20 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- ~/.local/share/mime/packages/dotfiles.xml (setup.sh): file type by name.
+     Only for names with one wrong stock match; GLib sniffs ties. -->
+<mime-info xmlns="http://www.freedesktop.org/standards/shared-mime-info">
+  <mime-type type="text/plain">
+    <glob pattern="*.pub" weight="60"/> <!-- not MS Publisher -->
+    <glob pattern="*.key" weight="90"/> <!-- not Keynote (80) -->
+    <glob pattern="go.mod"/>            <!-- not tracker music -->
+  </mime-type>
+  <mime-type type="text/markdown">
+    <glob pattern="*.mdx" weight="60"/> <!-- not a Sega ROM -->
+  </mime-type>
+  <!-- not Qt Linguist/Tiled; *.mts stays video (AVCHD) -->
+  <mime-type type="text/x-typescript">
+    <comment>TypeScript source code</comment>
+    <sub-class-of type="text/plain"/>
+    <glob pattern="*.ts" weight="60"/>
+    <glob pattern="*.tsx" weight="60"/>
+  </mime-type>
+</mime-info>
