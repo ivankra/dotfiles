@@ -5,13 +5,19 @@ expands them (zpool online -e, resize2fs, xfs_growfs).
 Without --resize, only reports what it would do. With --quiet, prints only
 what it changed or failed on, so no output means nothing changed.
 
-All ZFS vdevs, but ext4 and XFS only at /. Only a disk's last primary
-partition, on a GPT (not hybrid) or MBR table the kernel agrees with, and by
-at least 1 GiB; its start never moves. Under the disk's lock, the new table
-is written, read back and checked (else the old one, saved in
-/run/auto-resize-disk, is restored), then given to the kernel. Partitions
-already at least 1 GiB bigger than what they hold, last or not (like
-whole-disk vdevs), are just expanded.
+Only ZFS pools of a single partition, and ext4 or XFS at /. The partition
+must be the disk's last primary one, on a GPT (not hybrid) or MBR table that
+matches the kernel's. It grows by at least 1 GiB; its start never moves.
+
+The new table is written under the disk's lock and read back; if wrong, the
+old one (saved in /run/auto-resize-disk) is restored.
+
+ZFS: the grown partition's last 512 KiB are zeroed first, or ZFS may read an
+old pool's labels there and fault the pool
+(https://github.com/openzfs/zfs/issues/16144, fixed after 2.4.5).
+
+An ext4 or XFS partition already 1 GiB bigger than its filesystem is just
+expanded; a ZFS one is left alone.
 
 Exit status: 0 if nothing failed, 1 on errors, 2 on bad usage.
 """
@@ -32,8 +38,9 @@ import zlib
 from pathlib import Path
 
 MIN_GROW = 1 << 30  # bytes
+END_LABELS = 512 << 10  # ZFS labels L2 and L3, at a vdev's end
 BACKUP_DIR = Path("/run/auto-resize-disk")
-LOCK = "/run/lock/auto-resize-disk.lock"  # one run at a time: zpool online -e relabels whole disks unlocked
+LOCK = "/run/lock/auto-resize-disk.lock"  # one run at a time
 LOCK_WAIT = 60  # seconds
 TOOLS = ["blkid", "findmnt", "lsblk", "partx", "sfdisk"]  # and RootFs.TOOLS
 # Debian's tools, as checked against, not /usr/local's
@@ -118,16 +125,6 @@ def blkid(dev):
     return dict(line.split("=", 1) for line in out.splitlines() if "=" in line)
 
 
-def walk(obj):
-    """All dicts in obj, recursively."""
-    if isinstance(obj, dict):
-        yield obj
-        obj = list(obj.values())
-    if isinstance(obj, list):
-        for v in obj:
-            yield from walk(v)
-
-
 # What grows into a partition: Vdev or RootFs. grow() calls check() and
 # check_label(part) before changing anything, check_size(part, new) before
 # growing the partition to new sectors, and expand() after; unused(part) says
@@ -136,6 +133,7 @@ def walk(obj):
 @dataclasses.dataclass
 class Vdev:
     """A ZFS pool's disk vdev, from zpool status -j -p."""
+    single: bool  # the pool is this disk and nothing else
     pool: str | None  # all from JSON: checked by check
     pool_state: str | None
     pool_guid: str | None
@@ -150,6 +148,8 @@ class Vdev:
         return f"pool {self.pool}, vdev {self.guid} ({self.path})"
 
     def check(self):
+        if not self.single:
+            raise Skip("not a pool of one disk")
         if self.pool_state != "ONLINE":
             raise Skip(f"pool is {self.pool_state}")
         if self.pool_busy:
@@ -172,7 +172,8 @@ class Vdev:
             raise Skip(f"its ZFS label isn't this vdev's: {got}")
 
     def check_size(self, part, new):
-        pass
+        if os.listdir(f"/sys/class/block/{Path(part.disk).name}/holders"):
+            raise Skip(f"something (dm, md) maps all of {part.disk}")
 
     def unused(self, part):
         return self.ex_size
@@ -188,7 +189,8 @@ class Vdev:
 
 
 def vdevs(status):
-    """Data disk vdevs of all pools in `zpool status -j -p` output."""
+    """Each pool's vdev in `zpool status -j -p` output: single if the pool is
+    one disk and nothing else."""
     res = []
     for p in (status.get("pools") or {}).values():
         scan, removal, expand = (p.get(k) or {} for k in
@@ -197,15 +199,15 @@ def vdevs(status):
         busy = ((scan.get("function") == "RESILVER" and scan.get("state") == "SCANNING")
                 or any(isinstance(r, dict) and r.get("state") == "ACTIVE" for r in rebuilds)
                 or removal.get("state") == "SCANNING" or expand.get("state") == "SCANNING")
-        seen = set()
-        for v in walk([p.get("vdevs"), p.get("special"), p.get("dedup")]):
-            if v.get("vdev_type") != "disk" or v.get("guid") in seen:
-                continue
-            seen.add(v.get("guid"))
-            res.append(Vdev(pool=p.get("name"), pool_state=p.get("state"),
-                            pool_guid=p.get("pool_guid"), pool_busy=busy, guid=v.get("guid"),
-                            path=v.get("path"), state=v.get("state"), vclass=v.get("class"),
-                            ex_size=v.get("ex_dev_size", "0")))
+        roots = list((p.get("vdevs") or {}).values())  # the root vdev
+        tops = list((roots[0].get("vdevs") or {}).values()) if len(roots) == 1 else []
+        v = tops[0] if len(tops) == 1 else {}
+        single = (v.get("vdev_type") == "disk" and not v.get("vdevs") and not any(
+            p.get(k) for k in ("dedup", "special", "logs", "l2cache", "spares")))
+        res.append(Vdev(single=single, pool=p.get("name"), pool_state=p.get("state"),
+                        pool_guid=p.get("pool_guid"), pool_busy=busy, guid=v.get("guid"),
+                        path=v.get("path"), state=v.get("state"), vclass=v.get("class"),
+                        ex_size=v.get("ex_dev_size", "0")))
     return res
 
 
@@ -336,7 +338,6 @@ class Part:
     start: int = 0
     size: int = 0
     fixed: str | None = None  # why the table mustn't change: then it can only expand
-    reserved: bool = False  # GPT declares space after its last usable sector reserved
 
 
 def find_partition(path):
@@ -512,7 +513,6 @@ def check_table(part):
     part.before, part.start, part.size = before, start, size
     part.fixed = (f"not the last partition on {part.disk}" if any(s > start for s, _ in others)
                   else reserved)
-    part.reserved = bool(reserved)
 
 
 def free_after(part):
@@ -686,13 +686,39 @@ def write_table(part, old, new_dump, new):
     raise Fail(f"RESTORING FAILED: before rebooting, run: sfdisk --no-reread {part.disk} <{backup}")
 
 
+def zero_end(part, new):
+    """Zeroes part's new last END_LABELS bytes, still free space (OpenZFS
+    #16144). Call with the disk locked and the table checked."""
+    old_end, end = (part.start + part.size) * part.ss, (part.start + new) * part.ss
+    off = end - END_LABELS
+    if part.fixed or off < old_end or end > old_end + free_after(part):
+        raise Fail(f"won't zero {part.disk} at {off}: outside the space it grows into")
+    if part.before["partitiontable"]["label"] == "gpt":  # the backup, maybe at the disk's old end
+        h = gpt_header(part.disk, part.ss, 1)
+        alt = int.from_bytes(h[32:40], "little") if h else 0
+        b = gpt_header(part.disk, part.ss, alt) if alt else None
+        if b is None:
+            raise Fail(f"{part.disk}: no GPT headers")
+        ents = int.from_bytes(b[72:80], "little")
+        lo = min(alt, ents) * part.ss
+        hi = max(alt + 1, ents + gpt_entry_sectors(part.disk, part.ss)) * part.ss
+        if off < hi and lo < end:
+            raise Fail(f"won't zero {part.disk} at {off}: the backup GPT is there")
+    with open(part.disk, "r+b") as f:
+        f.seek(off)
+        f.write(bytes(END_LABELS))
+        f.flush()
+        os.fsync(f.fileno())
+    did(f"  zeroed bytes {off}-{end - 1} of {part.disk}, its new last 512 KiB")
+
+
 def tell_kernel(part, new):
     """Gives the kernel the new size, for ZFS, resize2fs or xfs_growfs."""
     if run("partx", "--update", "--nr", str(part.partn), "--", part.disk, check=False).returncode:
-        raise Fail("partx failed: the new table is on disk, reboot to expand")
+        raise Fail("partx failed: the new table is on disk, reboot to expand (ZFS: by hand)")
     d = run_json("lsblk", "-J", "-b", "-d", "-o", "START,SIZE", "--", part.dev)["blockdevices"][0]
     if (num(d.get("start")) * 512, num(d.get("size"))) != (part.start * part.ss, new * part.ss):
-        raise Fail("the kernel doesn't see the new size: reboot to expand")
+        raise Fail("the kernel doesn't see the new size: reboot to expand (ZFS: by hand)")
     did("  grew the partition")
 
 
@@ -704,8 +730,7 @@ def grow(t, resize):
     check_table(part)
     new = None if part.fixed else plan_size(part)
     if new is None:
-        # Already grown, e.g. when expanding failed before, or a whole-disk
-        # vdev (zpool online -e moves partition 9 itself): no table change,
+        # Already grown, e.g. when expanding failed before: no table change,
         # so part.fixed doesn't matter
         unused = t.unused(part)
         if unused < MIN_GROW:
@@ -713,24 +738,24 @@ def grow(t, resize):
                 raise Skip(part.fixed)
             return
         say(f"  {part.fixed + ', ' if part.fixed else ''}but {gib(unused)} of it is unused")
-        if part.reserved and isinstance(t, Vdev):
-            # zpool status doesn't say if it's whole-disk
-            raise Skip("GPT declares the space after its last usable sector reserved, and "
-                       "zpool online -e relabels a whole-disk vdev's disk up to its end")
+        if isinstance(t, Vdev):  # whole-disk, or grown elsewhere: old labels may be at its end
+            raise Skip("bigger than the pool, but not grown here: expand it by hand")
         if not resize:
             say(f"  dry run: would {t.expansion()}")
             return
-        with disk_lock(part.disk):  # zpool online -e may relabel the disk
+        with disk_lock(part.disk):
             t.expand()
         return
-    t.check_size(part, new)
     # One lock from the last check of the table to the kernel getting it
     with disk_lock(part.disk):
+        t.check_size(part, new)
         old, new_dump = new_table(part, new)
         if not resize:
             say(f"  dry run: would grow it, then {t.expansion()}")
             return
         with no_interrupts():
+            if isinstance(t, Vdev):
+                zero_end(part, new)
             write_table(part, old, new_dump, new)
             tell_kernel(part, new)
         t.expand()
