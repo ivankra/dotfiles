@@ -3,12 +3,20 @@
 
   cmd | clip      copy stdin
   clip            paste to stdout
-  clip FILE       copy FILE if it exists, else paste into it
+  clip FILE       copy FILE if it exists, else paste into it, then keep the
+                  two in sync until ^C (clip <FILE, clip >FILE for one-offs)
   clip -a         every type on the clipboard, as JSON
   clip -m [STAT]  stats of the numbers on the clipboard, or just STAT (e.g. sum)
 
 -i/-o force copy/paste. For FILE, the type is guessed from its extension
 unless -t is given (text files stay plain text).
+
+FILE and the clipboard are polled every CLIP_SYNC_INTERVAL seconds (0.5), as
+inotify misses changes made from the other end of a shared folder or network
+drive. A file is copied once it stops changing; the clipboard wins if both
+change at once.
+Empty clipboards and passwords (marked so by password managers) are not
+written. With OSC 52 the clipboard can't be watched: only FILE is.
 
 Uses wl-copy/wl-paste on Wayland, else xclip, else xsel (text only) on X11.
 On macOS, pbcopy/pbpaste for text and NSPasteboard via osascript for other
@@ -18,7 +26,7 @@ With no display or no tool for it, over SSH on macOS, or with --osc52: the
 terminal's clipboard via OSC 52, text only.
 """
 
-import argparse, base64, json, mimetypes, os, re, select, shutil, stat, statistics, subprocess, sys
+import argparse, base64, io, json, mimetypes, os, re, select, shutil, stat, statistics, subprocess, sys
 import tempfile, termios, time, tty
 from decimal import MAX_EMAX, MIN_EMIN, Context, Decimal, Inexact, localcontext
 
@@ -170,11 +178,13 @@ def command(tool, action, primary=False, mime=None):
     return ["env", "LANG=en_US.UTF-8", "pbcopy" if action == "copy" else "pbpaste"]
 
 
-def copy(argv, src=None):
+def copy(argv, src=None, data=None):
     # Copy tools leave a background process serving the clipboard, holding
     # our stderr open; a temp file shows its errors without waiting on it.
     with tempfile.TemporaryFile() as err:
-        rc = subprocess.run(argv, stdin=src, stdout=subprocess.DEVNULL, stderr=err).returncode
+        rc = subprocess.run(
+            argv, stdin=src, input=data, stdout=subprocess.DEVNULL, stderr=err
+        ).returncode
         err.seek(0)
         sys.stderr.buffer.write(err.read())
     return rc
@@ -306,11 +316,7 @@ def stdin_has_data():
     return stat.S_ISFIFO(mode) or stat.S_ISREG(mode) or stat.S_ISSOCK(mode)
 
 
-def paste_to(r, path):
-    # Read first, so a failed paste leaves no empty or truncated file.
-    sys.stderr.buffer.write(r.stderr)
-    if r.returncode:
-        return r.returncode
+def write_file(path, data):
     path = os.path.realpath(path)  # replace a link's target, not the link
     try:
         st = os.stat(path)
@@ -318,14 +324,15 @@ def paste_to(r, path):
         st = None
     if st and not stat.S_ISREG(st.st_mode):  # e.g. /dev/stdout, a fifo
         with open(path, "wb") as out:
-            out.write(r.stdout)
-        return 0
+            out.write(data)
+        return
     # Write a temp file and rename it over the file, so a failed write (disk
-    # full, size limit) leaves the original as it was.
+    # full, size limit) leaves the original as it was, and readers never see
+    # half of it.
     fd, tmp = tempfile.mkstemp(dir=os.path.dirname(path), prefix=".clip-")
     try:
         with os.fdopen(fd, "wb") as out:
-            out.write(r.stdout)
+            out.write(data)
         if st:
             mode = stat.S_IMODE(st.st_mode)
         else:
@@ -340,7 +347,144 @@ def paste_to(r, path):
         except OSError:
             pass
         raise
-    return 0
+
+
+SYNC_INTERVAL = float(os.environ.get("CLIP_SYNC_INTERVAL", "0.5"))
+# Types password managers add to what they copy (KeePassXC, KDE, macOS apps).
+SECRET = {"x-kde-passwordManagerHint", "org.nspasteboard.ConcealedType"}
+
+
+def is_secret(tool, primary):
+    """True if a password manager marked the clipboard's contents as a secret."""
+    if tool in ("xsel", "osc52"):
+        return False  # can't list types
+    try:
+        r = subprocess.run(command(tool, "types", primary), capture_output=True, timeout=5)
+    except subprocess.TimeoutExpired:
+        return True  # can't tell: don't write it
+    return bool(SECRET & set(r.stdout.decode(errors="replace").split()))
+
+
+def is_special(path):
+    """True for a path that exists and isn't a regular file: a pipe, a device."""
+    try:
+        return not stat.S_ISREG(os.stat(path).st_mode)
+    except OSError:
+        return False
+
+
+def file_sig(path):
+    """What changes when the file does; None if it's gone or unreachable."""
+    try:
+        st = os.stat(path)
+    except OSError:
+        return None
+    return st.st_mtime_ns, st.st_ctime_ns, st.st_size, st.st_ino, st.st_dev
+
+
+def sync(tool, primary, mime, path, copying, put):
+    """Copy FILE (or paste into it), then mirror changes either way until ^C.
+
+    put(data) copies bytes to the clipboard and returns an exit code. Changes
+    are told from echoes of our own by content: `last` is what both sides last
+    agreed on, `seen` what the clipboard last read as.
+    """
+    # wl-paste with no type falls back to any type, e.g. an image; "text" asks
+    # for text only. xclip asks for UTF8_STRING by default, pbpaste for text.
+    want = mime or ("text" if tool == "wl" else None)
+
+    def read_clip(query_terminal=False):
+        if tool == "osc52" and not query_terminal:
+            return None  # asking the terminal every poll would eat keystrokes
+        try:
+            r = paste(tool, primary, want, timeout=5)
+        except subprocess.TimeoutExpired:
+            return None
+        return r.stdout if r.returncode == 0 and r.stdout else None
+
+    def to_clip(data):
+        """(copied, the clipboard's contents as read back, None if unreadable)."""
+        if put(data):
+            return False, None
+        if tool == "osc52":
+            return True, data
+        # Copy tools hand the clipboard to a background process; until it owns
+        # it, the old contents would read as a new copy and revert the file.
+        # The bytes read back may differ (line endings, clipboard managers):
+        # those are what `seen` must be, or they'd be written back as a copy.
+        end = time.monotonic() + 1
+        while (got := read_clip()) != data and time.monotonic() < end:
+            time.sleep(0.05)
+        return True, got
+
+    error = None
+
+    def to_file(data):
+        nonlocal error
+        try:
+            write_file(path, data)
+            error = None
+            return True
+        except OSError as e:
+            msg = f"clip: {path}: {e.strerror}"  # not e: it names a random temp file
+            if msg != error:  # once, not every poll while it's retried
+                print(msg, file=sys.stderr)
+            error = msg
+            return False
+
+    last = seen = None
+    if copying:
+        # The sig before the read: a change made after it is still a change.
+        done = pending = file_sig(path)
+        try:
+            with open(path, "rb") as f:
+                data = f.read()
+        except OSError as e:
+            sys.exit(f"clip: {e}")
+        ok, seen = to_clip(data)
+        if not ok:
+            return 1
+        last = data
+    else:
+        clip = read_clip(query_terminal=True)
+        if clip is not None and is_secret(tool, primary):
+            print("clip: not writing a password to the file", file=sys.stderr)
+            seen = clip
+        elif clip is not None and to_file(clip):
+            last = seen = clip  # else unseen, so retried
+        done = pending = file_sig(path)
+
+    try:
+        while True:
+            time.sleep(SYNC_INTERVAL)
+            clip = read_clip()
+            if clip is not None and clip != seen:
+                if clip == last or is_secret(tool, primary):
+                    seen = clip
+                else:
+                    if to_file(clip):
+                        last = seen = clip
+                        done = pending = file_sig(path)
+                    # On failure, retried next poll; meanwhile the file's
+                    # contents are older than the clipboard's, not news.
+                    continue
+            sig = file_sig(path)
+            # Only a file that held still for a poll: it may be mid-write.
+            if sig is not None and sig != done and sig == pending:
+                try:
+                    with open(path, "rb") as f:
+                        data = f.read()
+                except OSError:
+                    continue  # retried next poll
+                if data == last:
+                    done = sig
+                else:
+                    ok, got = to_clip(data)
+                    if ok:  # on failure, retried next poll
+                        done, last, seen = sig, data, got
+            pending = sig
+    except KeyboardInterrupt:
+        return 130
 
 
 def main():
@@ -373,7 +517,9 @@ def main():
         metavar="STAT",
         help="print stats of the numbers on the clipboard; STAT picks some, e.g. sum or mean,p95",
     )
-    p.add_argument("file", nargs="?", help="file to copy, or to paste into")
+    p.add_argument(
+        "file", nargs="?", help="file to keep in sync with the clipboard, starting with its contents"
+    )
     args = p.parse_args()
 
     if args.math is not None and (args.file or args.type):
@@ -402,29 +548,31 @@ def main():
     else:
         copying = stdin_has_data()
 
-    if copying:
-        if tool == "osc52":
-            copy_ = lambda src=None: osc52_copy(src, args.primary)
-        else:
-            copy_ = lambda src=None: copy(command(tool, "copy", args.primary, mime), src)
-        if not args.file:
-            return copy_()
+    if args.file and is_special(args.file):  # e.g. clip <(cmd): can't be synced
         try:
             with open(args.file, "rb") as src:
-                return copy_(src)
+                return osc52_copy(src, args.primary) if tool == "osc52" else copy(
+                    command(tool, "copy", args.primary, mime), src
+                )
         except OSError as e:
             sys.exit(f"clip: {e}")
-    if not args.file:
+    if args.file:
         if tool == "osc52":
-            r = paste(tool, args.primary)
-            sys.stderr.buffer.write(r.stderr)
-            sys.stdout.buffer.write(r.stdout)
-            return r.returncode
-        return subprocess.run(command(tool, "paste", args.primary, mime)).returncode
-    try:
-        return paste_to(paste(tool, args.primary, mime), args.file)
-    except OSError as e:
-        sys.exit(f"clip: {e}")
+            put = lambda data: osc52_copy(io.BytesIO(data), args.primary)
+        else:
+            put = lambda data: copy(command(tool, "copy", args.primary, mime), data=data)
+        return sync(tool, args.primary, mime, args.file, copying, put)
+
+    if copying:
+        if tool == "osc52":
+            return osc52_copy(None, args.primary)
+        return copy(command(tool, "copy", args.primary, mime))
+    if tool == "osc52":
+        r = paste(tool, args.primary)
+        sys.stderr.buffer.write(r.stderr)
+        sys.stdout.buffer.write(r.stdout)
+        return r.returncode
+    return subprocess.run(command(tool, "paste", args.primary, mime)).returncode
 
 
 if __name__ == "__main__":
