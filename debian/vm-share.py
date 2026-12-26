@@ -48,8 +48,8 @@ NAME_RE = re.compile(r"^[A-Za-z0-9_][-_.A-Za-z0-9]*$")
 VZ_TAGS = ("share", "com.apple.virtio-fs.automount")
 ROSETTA_TAGS = ("rosetta", "ROSETTA", "vz-rosetta")  # UTM, Apple's docs, Lima
 OPTS = "nodev,nosuid,relatime"
-# 512000: the most virtio's 9p takes, more only gets a warning
-OPTS_9P = "trans=virtio,version=9p2000.L,msize=512000,cache=mmap," + OPTS
+# Note: cache=mmap is buggy
+OPTS_9P = "trans=virtio,version=9p2000.L,msize=512000,cache=readahead," + OPTS
 
 RAW = "/run/vm-share"
 VIEWS = "/run/media"
