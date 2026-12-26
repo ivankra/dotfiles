@@ -34,9 +34,9 @@ VERSION="$(date +%Y%m%d.%H%M).$(git show-ref --hash=8 dotfiles)"
 rm -rf "$GIT_DIR/hooks"
 unset GIT_DIR
 
-# Ship submodules' files (no .git) as modules.tar.gz, dotfiles-update.sh
-# unpacks it to /var/lib/dotfiles/modules/<name>/, shared by all users.
-# From the committed tree, at the committed commits: `git submodule foreach`
+# Ship submodules as shallow repos at the pinned commits in modules.tar.gz,
+# dotfiles-update.sh unpacks it to /var/lib/dotfiles/modules/<name>/, shared
+# by all users; setup.sh clones submodules from there. From the committed tree, at the committed commits: `git submodule foreach`
 # would skip uninitialized ones, .gitmodules can have stale entries
 while read -r _ type sm_rev sm_path; do
   if [[ "$type" != commit ]]; then
@@ -52,8 +52,14 @@ while read -r _ type sm_rev sm_path; do
     exit 1
   fi
   echo "Packing $sm_path"
-  mkdir "$MODULES/${sm_path#modules/}"
-  git -C "$sm_src" -c tar.umask=022 archive "$sm_rev" | tar -x -C "$MODULES/${sm_path#modules/}"
+  # Just .git, detached at the pinned commit: dotfiles-update.sh checks it out
+  sm_git="$MODULES/${sm_path#modules/}/.git"
+  git init -q --bare "$sm_git"
+  git -C "$sm_git" fetch -q --depth=1 "file://$sm_src" "$sm_rev"
+  echo "$sm_rev" >"$sm_git/HEAD"
+  rm -rf "$sm_git/FETCH_HEAD" "$sm_git/hooks"
+  git -C "$sm_git" config core.bare false
+  git -C "$sm_git" -c pack.compression=9 gc -q --aggressive --prune=now
 done < <(git -C ~/.dotfiles ls-tree -r HEAD)
 # One file: as ~8000 files in the package, dpkg would take a minute to install
 tar -c -C "$MODULES" --sort=name --owner=0 --group=0 --numeric-owner . |

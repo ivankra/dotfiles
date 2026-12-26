@@ -63,6 +63,11 @@ unpack_modules() {
   rm_rf "$new"
   mkdir -p "$new"
   tar -x -z -f "$MODULES_TAR" -C "$new" --no-same-owner
+  local d
+  for d in "$new"/*/.git; do  # shallow repos, just .git: check out
+    [[ -d "$d" ]] || continue
+    GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1 git -C "${d%/.git}" reset -q --hard
+  done
   echo "$PKG_REV" >"$new/.dotfiles-rev"
   chmod -R a-w "$new"  # static copies, read-only even for root
   swap_in "$new" "$MODULES_DIR"

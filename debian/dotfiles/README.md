@@ -19,11 +19,11 @@ to run with uncommitted changes to tracked files.
 
 /usr/local/share/dotfiles/
   ├── dotfiles.git          # bare repo, shallow, "dotfiles" tag at the packaged commit
-  └── modules.tar.gz        # submodules' files, no .git
+  └── modules.tar.gz        # submodules' shallow .git at pinned commits
 
     ↓ dotfiles-update.sh (postinst, systemd service at boot, adduser.local, useradd hook)
 
-/var/lib/dotfiles/modules/<name>/   # unpacked modules.tar.gz, shared by all users
+/var/lib/dotfiles/modules/<name>/   # checked out modules.tar.gz, shared by all users
 
 ~/.dotfiles (per user)      # mutable checkout, self-contained clone
   ├── .git/
@@ -40,7 +40,7 @@ submodules on the development machine.
 
   1. Clones `~/.dotfiles` as a shallow bare repo to `dotfiles.git`
   2. Tags HEAD as `dotfiles` to pin exact git commit to check out
-  3. Exports each submodule's files at the committed commit (`git archive`)
+  3. Packs each submodule's committed commit as a shallow `<name>/.git`
      into `modules.tar.gz`
     - All submodules must be at `modules/<name>` in the repo
     - One tarball, not ~8000 files: dpkg syncs every file it installs, which
@@ -72,7 +72,8 @@ first GUI login finds everything set up. Logins wait for it, 1 minute at most.
 only sets up that user.
 
   1. **Modules**: unpack `modules.tar.gz` to `/var/lib/dotfiles/modules/`
-     (read-only) when the package revision changes, swapped in whole.
+     and check out each repo (read-only) when the package revision changes,
+     swapped in whole.
      postrm deletes `/var/lib/dotfiles/` on removal.
 
   2. **Per-user setup**
@@ -117,6 +118,10 @@ can be ambiguous, tag is explicit.
 Why `third_party/*/` symlinks? Git doesn't like replacing submodules
 with symlinks in `modules/`, hence an extra indirection with symlinks in
 `third_party/` is required.
+
+`~/.dotfiles/setup.sh --git` turns a managed repo into a standalone clone
+of GitHub's, full history; submodules get cloned from
+`/var/lib/dotfiles/modules/` when at the same commit, else fetched.
 
 Users who opted out (deleted `MANAGED`) keep their repo as is. If it was
 cloned by an old version with `--shared`, it borrows objects from the
