@@ -762,70 +762,72 @@ touch "$tig_history"
 chmod 0600 "$tig_history"
 
 # }}}
-# Symlink caches and other bulky regenerable dirs into /xfs {{{
+# Symlink caches and other bulky regenerable dirs into /scratch {{{
 
-setup_xfs_symlinks() {
-  local xfsroot="/xfs"
-  local xfshome="/xfs/$USER"
-  local it
+# If /scratch/$USER exists and is writable. Also moves symlinks from /xfs, the
+# old place, without the data: we run at boot, with a timeout.
+setup_scratch_symlinks() {
+  local scratch="/scratch/$USER"
+  local it src target old
 
-  if is_mac; then
+  if ! is_linux; then
     return 0
   fi
 
-  if ! [[ -d "$xfshome" ]]; then
-    if [[ $UID != 0 && -d "$xfsroot" ]] && mountpoint "$xfsroot" >/dev/null 2>&1; then
-      mkdir -m 0750 "$xfshome" >/dev/null 2>&1 || true
+  if ! [[ -d "$scratch" ]]; then
+    if ((IN_CONTAINER)); then
+      return 0  # links may be fine on the host
     fi
-    if ! [[ -d "$xfshome" ]]; then
-      # Remove possible dead symlinks, unless it seems like xfs isn't mounted
-      for it in ~/.local/share/{containers,flatpak,nix,uv} ~/.cache ~/.go; do
-        if [[ -L "$it" && ! -d "$it" ]]; then
-          if [[ "$(readlink "$it")" == $xfsroot/* ]] && fgrep " $xfsroot " /etc/fstab >/dev/null 2>&1; then
-            continue
-          fi
-          rm -f "$it"
+    # Remove dead symlinks, unless it seems like their filesystem isn't mounted
+    for src in ~/.local/share/{containers,flatpak,nix,uv} ~/.cache ~/.go; do
+      if [[ -L "$src" && ! -d "$src" ]]; then
+        old=$(readlink "$src")
+        if [[ "$old" == /scratch/* && -d /scratch ]] ||
+           { [[ "$old" == /xfs/* ]] && grep -qsF " /xfs " /etc/fstab; }; then
+          continue
         fi
-      done
-      return 0
-    fi
-  fi
-
-  if [[ $UID == 0 || $USER == nobody || ! -d "/home/$USER" ]]; then
+        rm -f "$src"
+      fi
+    done
     return 0
   fi
 
-  if ! [[ -d ~/.local/share ]]; then
-    mkdir -p -m 0700 ~/.local ~/.local/share
+  if [[ $UID == 0 || $USER == nobody || ! -d "/home/$USER" || ! -w "$scratch" ]]; then
+    return 0
   fi
+
+  mkdir -p -m 0700 ~/.local ~/.local/share
 
   for it in \
-      "$xfshome/cache=$HOME/.cache" \
-      "$xfshome/go=$HOME/.go" \
-      "$xfshome/containers=$HOME/.local/share/containers" \
-      "$xfshome/flatpak=$HOME/.local/share/flatpak" \
-      "$xfshome/nix=$HOME/.local/share/nix" \
-      "$xfshome/uv=$HOME/.local/share/uv"; do
-    local src="${it#*=}"
-    local target="${it%=*}"
-    if ! [[ -d "$target" ]]; then
-      mkdir -m 0750 "$target" || true
-      if ! [[ -d "$target" ]]; then
+      "$HOME/.cache=$scratch/cache" \
+      "$HOME/.go=$scratch/go" \
+      "$HOME/.local/share/containers=$scratch/containers" \
+      "$HOME/.local/share/flatpak=$scratch/flatpak" \
+      "$HOME/.local/share/nix=$scratch/nix" \
+      "$HOME/.local/share/uv=$scratch/uv"; do
+    src="${it%%=*}"
+    target="${it#*=}"
+
+    old=
+    if [[ -L "$src" ]]; then
+      old=$(readlink "$src")
+      if [[ -d "$src" && "$old" != /xfs/* ]]; then
         continue
       fi
+    elif [[ -e "$src" ]] && ! rmdir "$src" 2>/dev/null; then
+      continue  # has files: keep
     fi
-    if [[ -d "$src" ]]; then
-      continue
-    fi
-    if [[ -L "$src" ]]; then
-      rm -f "$src" || true
-    fi
-    ln -sf "$target" "$src"
+
+    mkdir -p -m 0700 "$target"
+    ln -sfn "$target" "$src"
     echo "Symlinked $src -> $target"
+    if [[ "$old" == /xfs/* && -n "$(ls -A "$old" 2>/dev/null)" ]]; then
+      echo "Warning: old files are left in $old"
+    fi
   done
 }
 
-setup_xfs_symlinks
+setup_scratch_symlinks
 
 # }}}
 # Flatpak user overrides: ~/.local/share/flatpak/overrides -> flatpak/overrides {{{

@@ -33,4 +33,3 @@ exec x11docker \
 #
 # If hangs at startup with the rest of podman: --userns=keep-id to blame
 # https://docs.nvidia.com/ai-workbench/user-guide/latest/troubleshooting/troubleshooting.html#podman-container-slow-on-first-start
-# Put containers on XFS, it works faster.

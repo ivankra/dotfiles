@@ -182,6 +182,13 @@ run_setup() (
   echo "$PKG_REV" >"$SETUP_MARKER"
 )
 
+# Symlinks left into /xfs, that setup.sh would move to /scratch
+xfs_links() {
+  [[ -d "/scratch/$1" && -w "/scratch/$1" ]] &&
+    [[ -n "$(find ~/.local/share/{containers,flatpak,nix,uv} ~/.cache ~/.go \
+               -maxdepth 0 -lname '/xfs/*' 2>/dev/null)" ]]
+}
+
 # user_main <name> [--force]
 user_main() {
   local name="${1:-}" force=0 action repo pw
@@ -223,7 +230,7 @@ user_main() {
   esac
 
   repoint_links "$repo"  # also after a clone, and for links from older versions
-  if [[ "$(cat "$SETUP_MARKER" 2>/dev/null)" != "$PKG_REV" ]]; then
+  if [[ "$(cat "$SETUP_MARKER" 2>/dev/null)" != "$PKG_REV" ]] || xfs_links "$name"; then
     run_setup
   fi
 }
