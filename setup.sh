@@ -8,7 +8,7 @@ usage() {
   local themes=("$(dirname "$0")"/themes/*/)
   themes=("${themes[@]%/}")
   cat <<EOF
-Usage: ${0##*/} [--theme=<name>] [--no-modules]
+Usage: ${0##*/} [--theme=<name>] [--no-modules] [--git]
 
 Sets up dotfiles from ~/.dotfiles for the current user.
 Except for GUI tasks - run gui-setup.sh under GUI afterwards.
@@ -17,6 +17,7 @@ Idempotent, can be rerun multiple times.
 Options:
   --theme=<name>  Switch ~/.config/theme to themes/<name>/
   --no-modules    Don't initialize git submodules
+  -g, --git       Make debian/dotfiles-managed repo a standalone git repo
   -h, --help      Show this help and exit
 
 Available themes: ${themes[*]##*/}
@@ -25,6 +26,7 @@ EOF
 
 THEME=
 NO_MODULES=0
+GIT_STANDALONE=0
 while [[ $# -gt 0 ]]; do
   case "$1" in
     -h|--help) usage; exit 0;;
@@ -35,6 +37,7 @@ while [[ $# -gt 0 ]]; do
       fi
       THEME="$2"; shift;;
     --no-modules) NO_MODULES=1;;
+    -g|--git)  GIT_STANDALONE=1;;
     *)         echo "Unknown parameter: $1"; echo "Try '${0##*/} --help'."; exit 1;;
   esac
   shift
@@ -60,7 +63,8 @@ if ! [[ -f "$HOME/.dotfiles/setup.sh" && "$HOME/.dotfiles/setup.sh" -ef "$0" ]];
     if [[ "$SCRIPT_PATH" == "/home/$SCRIPT_USER/"* ]]; then
       echo "Will run setup under $SCRIPT_USER"
       (set -x; sudo -u "$SCRIPT_USER" "$SCRIPT_PATH" ${THEME:+--theme="$THEME"} \
-        $( ((NO_MODULES)) && echo --no-modules))
+        $( ((NO_MODULES)) && echo --no-modules) \
+        $( ((GIT_STANDALONE)) && echo --git))
       exit $?
     fi
   fi
@@ -68,6 +72,21 @@ if ! [[ -f "$HOME/.dotfiles/setup.sh" && "$HOME/.dotfiles/setup.sh" -ef "$0" ]];
   exit 1
 fi
 cd ~/.dotfiles
+
+DOTFILES_URL=https://github.com/ivankra/dotfiles.git
+DOTFILES_PKG_REPO=/usr/local/share/dotfiles/dotfiles.git  # debian/dotfiles
+DOTFILES_PKG_MODULES=/var/lib/dotfiles/modules
+
+if ((GIT_STANDALONE)); then
+  if ((NO_MODULES)); then
+    echo "Error: --git needs submodules, drop --no-modules"
+    exit 1
+  fi
+  if ! [[ -d .git ]] || ! hash git make >/dev/null 2>&1; then
+    echo "Error: --git needs git, make and ~/.dotfiles/.git"
+    exit 1
+  fi
+fi
 
 if [[ -n "$THEME" ]]; then
   if ! [[ "$THEME" =~ ^[a-z0-9][a-z0-9_.-]*$ && -d "themes/$THEME" ]]; then
@@ -331,6 +350,81 @@ remove_ln() {
   done
 }
 
+# Clone missing submodules from debian/dotfiles package's shallow repos
+# if they have the pinned commit, `make -C modules init` fetches the rest
+init_modules_from_pkg() {
+  local sha path name src
+  while read -r _ _ sha path; do
+    src="$DOTFILES_PKG_MODULES/${path#modules/}"
+    if [[ -e "$path/.git" || ! -d "$src/.git" ]] ||
+       ! git -c safe.directory="$src" -C "$src" cat-file -e "$sha^{commit}" 2>/dev/null; then
+      continue
+    fi
+    name=$(git config -f .gitmodules --get-regexp '^submodule\..*\.path$' |
+           awk -v p="$path" '$2 == p { sub(/^submodule\./, "", $1); sub(/\.path$/, "", $1); print $1 }')
+    [[ -n "$name" ]] || continue
+    echo "Cloning $path from $src"
+    git submodule init -q -- "$path"
+    git -c "submodule.$name.url=$src" -c safe.directory="$src" -c protocol.file.allow=always \
+      submodule update -q -- "$path" || echo "Warning: failed to clone $path from $src"
+    git submodule sync -q -- "$path"  # origin: upstream URL from .gitmodules
+  done < <(git ls-tree -r HEAD modules | grep '^160000 commit ')
+}
+
+# --git: turn debian/dotfiles package's clone into a normal repo
+git_standalone() {
+  if ! [[ -f MANAGED ]] &&
+     [[ "$(git config remote.origin.url || true)" != "$DOTFILES_PKG_REPO" ]]; then
+    echo "~/.dotfiles is already a standalone git repo"
+    return
+  fi
+  echo "Converting ~/.dotfiles into a standalone git repo"
+
+  if git config remote.origin.url >/dev/null; then
+    (set -x; git remote set-url origin "$DOTFILES_URL")
+  else
+    (set -x; git remote add origin "$DOTFILES_URL")
+  fi
+  git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
+
+  if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+    (set -x; git fetch --unshallow origin)
+  else
+    (set -x; git fetch origin)
+  fi
+  git remote set-head origin master
+  git tag -d dotfiles >/dev/null 2>&1 || true
+
+  # Package's links to /var/lib/dotfiles/modules -> git's ../modules/<name>
+  (set -x; git checkout -q -- third_party)
+
+  # Still shallow: HEAD isn't upstream, move to origin/master and prune it
+  if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+    (set -x; git checkout -q -B master origin/master)
+    git reflog expire --expire=now --all
+    git gc -q --prune=now
+  fi
+  if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
+    echo "Error: ~/.dotfiles is still shallow"
+    exit 1
+  fi
+
+  # Package checks out detached at its "dotfiles" tag
+  if ! git symbolic-ref -q HEAD >/dev/null; then
+    if git show-ref -q --verify refs/heads/master; then
+      echo "Warning: HEAD detached and master exists, leaving HEAD as is"
+    else
+      (set -x; git switch -q -c master)
+    fi
+  fi
+  if git show-ref -q --verify refs/heads/master; then
+    git branch -q --set-upstream-to=origin/master master
+  fi
+
+  rm -f .git/dotfiles-setup-ok MANAGED  # last: a failed run can be redone
+  echo "Converted, run 'git pull' to update"
+}
+
 # }}}
 # Migrate/cleanup old setup {{{
 
@@ -367,6 +461,13 @@ fi
 rm -rf python/dotfiles/__pycache__
 
 # }}}
+# --git {{{
+
+if ((GIT_STANDALONE)); then
+  git_standalone
+fi
+
+# }}}
 # Initialize git submodules {{{
 
 # Package-managed repos (debian/dotfiles) get modules from the package instead
@@ -374,7 +475,7 @@ rm -rf python/dotfiles/__pycache__
 if ((!NO_MODULES)) && ! [[ -f ~/.dotfiles/MANAGED ]] && [[ -e ~/.dotfiles/.git ]]; then
   if ! hash make git >/dev/null 2>&1; then
     echo "Warning: make or git not installed, skipping submodules"
-  elif ! make -s -C modules init; then
+  elif ! { init_modules_from_pkg && make -s -C modules init; }; then
     echo "Warning: failed to initialize git submodules"
   fi
 fi
@@ -760,7 +861,7 @@ fi
 # -m sets refs/remotes/github/HEAD, i.e. the remote's default branch.
 if [[ -f ~/.dotfiles/.git/config ]] && hash git >/dev/null 2>&1 &&
    ! grep -q '^\[remote "github"\]' ~/.dotfiles/.git/config; then
-  (set -x; git remote add -m master github https://github.com/ivankra/dotfiles.git)
+  (set -x; git remote add -m master github "$DOTFILES_URL")
 fi
 
 # }}}
