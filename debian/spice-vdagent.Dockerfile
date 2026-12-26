@@ -1,0 +1,39 @@
+# spice-vdagent from Debian sid's source, built on stable, with a dotClock fix for RandR:
+# https://gitlab.freedesktop.org/spice/linux/vd_agent/-/merge_requests/66
+# Epoch 1: keeps it ahead of Debian's own versions.
+FROM debian:stable
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+RUN apt-get update && \
+    apt-get install -y --no-install-recommends \
+        build-essential \
+        ca-certificates \
+        curl \
+        devscripts \
+        equivs
+
+WORKDIR /build
+
+ARG DEB_BUILD_OPTIONS="noddebs"
+ENV DEB_BUILD_OPTIONS=${DEB_BUILD_OPTIONS}
+ENV DEBFULLNAME="dotfiles" DEBEMAIL="dotfiles@localhost"
+
+# Pinned source package; the .dsc hash covers the tarballs
+ARG DSC=https://snapshot.debian.org/archive/debian/20261201T000000Z/pool/main/s/spice-vdagent/spice-vdagent_0.23.0-4.dsc
+ARG DSC_SHA256=6dc08d4ce5261d5bff4d2ff9dc44b7169961a37cd3e974ee5b3933c28af858dd
+
+RUN dget -u -d "$DSC" && \
+    echo "$DSC_SHA256  ${DSC##*/}" | sha256sum -c && \
+    dpkg-source -x "${DSC##*/}" src && \
+    cd src && \
+    sed -i '/mode->dotClock -= mode->dotClock % CVT_CLOCK_STEP;/a\    mode->dotClock *= 1000;' \
+        src/vdagent/x11-randr.c && \
+    grep -q 'mode->dotClock \*= 1000;' src/vdagent/x11-randr.c && \
+    dch -v "1:$(dpkg-parsechangelog -SVersion)+dotclock1" "Fix dotClock units (vd_agent MR 66)." && \
+    dch -r "" && \
+    mk-build-deps --install --remove \
+        --tool "apt-get -y --no-install-recommends" debian/control && \
+    dpkg-buildpackage -us -uc -b
+
+RUN mkdir /dist && mv /build/*.deb /dist/
