@@ -388,19 +388,23 @@ git_standalone() {
   git config remote.origin.fetch '+refs/heads/*:refs/remotes/origin/*'
 
   if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-    (set -x; git fetch --unshallow origin)
+    (set -x; git fetch --prune --unshallow origin)
   else
-    (set -x; git fetch origin)
+    (set -x; git fetch --prune origin)
   fi
-  git remote set-head origin master
+  # Upstream's default branch: master or main
+  git remote set-head origin -a >/dev/null
+  local branch
+  branch=$(git symbolic-ref --short refs/remotes/origin/HEAD)
+  branch=${branch#origin/}
   git tag -d dotfiles >/dev/null 2>&1 || true
 
   # Package's links to /var/lib/dotfiles/modules -> git's ../modules/<name>
   (set -x; git checkout -q -- third_party)
 
-  # Still shallow: HEAD isn't upstream, move to origin/master and prune it
+  # Still shallow: HEAD isn't upstream, move to origin/$branch and prune it
   if [[ "$(git rev-parse --is-shallow-repository)" == true ]]; then
-    (set -x; git checkout -q -B master origin/master)
+    (set -x; git checkout -q -B "$branch" "origin/$branch")
     git reflog expire --expire=now --all
     git gc -q --prune=now
   fi
@@ -411,14 +415,14 @@ git_standalone() {
 
   # Package checks out detached at its "dotfiles" tag
   if ! git symbolic-ref -q HEAD >/dev/null; then
-    if git show-ref -q --verify refs/heads/master; then
-      echo "Warning: HEAD detached and master exists, leaving HEAD as is"
+    if git show-ref -q --verify "refs/heads/$branch"; then
+      echo "Warning: HEAD detached and $branch exists, leaving HEAD as is"
     else
-      (set -x; git switch -q -c master)
+      (set -x; git switch -q -c "$branch")
     fi
   fi
-  if git show-ref -q --verify refs/heads/master; then
-    git branch -q --set-upstream-to=origin/master master
+  if git show-ref -q --verify "refs/heads/$branch"; then
+    git branch -q --set-upstream-to="origin/$branch" "$branch"
   fi
 
   rm -f .git/dotfiles-setup-ok MANAGED  # last: a failed run can be redone
@@ -856,12 +860,61 @@ fi
 # }}}
 # Add github remote for dotfiles repo {{{
 
-# Always keep a remote "github" pointing at the main upstream repo,
-# even if origin is a local mirror.
-# -m sets refs/remotes/github/HEAD, i.e. the remote's default branch.
-if [[ -f ~/.dotfiles/.git/config ]] && hash git >/dev/null 2>&1 &&
-   ! grep -q '^\[remote "github"\]' ~/.dotfiles/.git/config; then
-  (set -x; git remote add -m master github "$DOTFILES_URL")
+# Remote "github" for the upstream repo only when origin is something else,
+# e.g. a local mirror. https and ssh URLs count.
+is_upstream_url() {
+  local path=${DOTFILES_URL#https://github.com/}
+  [[ "$1" =~ github\.com[:/]"${path%.git}"(\.git)?/?$ ]]
+}
+if [[ -f ~/.dotfiles/.git/config ]] && hash git >/dev/null 2>&1; then
+  github_url=$(git config remote.github.url || true)
+  if is_upstream_url "$(git config remote.origin.url || true)"; then
+    if is_upstream_url "$github_url"; then
+      # Same as origin. Branches tracking it would lose their upstream
+      while read -r key; do
+        (set -x; git config "$key" origin)
+      done < <(git config --name-only --get-regexp '^branch\..*\.remote$' '^github$' || true)
+      (set -x; git remote remove github)
+    fi
+  elif [[ -z "$github_url" ]]; then
+    # -m: github/HEAD, origin's default branch (git < 2.48 fetch won't set it)
+    origin_head=$(git symbolic-ref -q --short refs/remotes/origin/HEAD || true)
+    origin_head=${origin_head#origin/}
+    (set -x; git remote add ${origin_head:+-m "$origin_head"} github "$DOTFILES_URL")
+  fi
+fi
+
+# }}}
+# master -> main {{{
+
+# Upstream renamed master -> main: follow once origin/main is fetched.
+# After the github remote section: branches it moved to origin get fixed too
+if [[ -e .git ]] && ! [[ -f MANAGED ]] && hash git >/dev/null 2>&1 &&
+   git show-ref -q --verify refs/remotes/origin/main; then
+  for remote in $(git remote); do
+    if [[ "$(git symbolic-ref -q "refs/remotes/$remote/HEAD")" == "refs/remotes/$remote/master" ]] &&
+       git show-ref -q --verify "refs/remotes/$remote/main"; then
+      (set -x; git remote set-head "$remote" main)
+    fi
+  done
+  if git show-ref -q --verify refs/heads/master; then
+    if git show-ref -q --verify refs/heads/main; then
+      echo "Warning: both master and main branches exist, not renaming master"
+    else
+      (set -x; git branch -m master main)
+    fi
+  fi
+  # Branches tracking master: track main where their remote has it
+  while read -r key merge; do
+    remote=$(git config "${key%.merge}.remote" || true)
+    main_ref="refs/remotes/$remote/main"
+    if [[ "$remote" == . ]]; then
+      main_ref=refs/heads/main
+    fi
+    if [[ "$merge" == refs/heads/master ]] && git show-ref -q --verify "$main_ref"; then
+      (set -x; git config "$key" refs/heads/main)
+    fi
+  done < <(git config --get-regexp '^branch\..*\.merge$' || true)
 fi
 
 # }}}
