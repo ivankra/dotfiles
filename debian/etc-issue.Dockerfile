@@ -1,7 +1,8 @@
-# etc-issue: shows IPv4 addresses on the login screen, one line per interface.
+# etc-issue: shows IP addresses on the login screen, one line per interface.
 #
-# Watches the kernel's addresses: works with ifupdown, NetworkManager,
-# systemd-networkd and Proxmox. Leaves /etc/issue itself alone.
+# No daemon: agetty watches the addresses itself (netlink) when the issue file
+# has \4{iface} \6{iface} escapes, so this only lists the interfaces, at boot and
+# from udev as they come and go. Works with any networking stack.
 FROM debian:stable
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -11,48 +12,66 @@ RUN apt-get update && \
 
 COPY <<'EOF' /pkg/usr/local/sbin/update-etc-issue
 #!/bin/bash
-# Keeps IPv4 addresses in /run/issue.d/ip.issue, shown after /etc/issue
-set -u -o pipefail
-issue=/run/issue.d/ip.issue
+# Lists the network interfaces in /run/issue.d/ip.issue as
+# "name: \4{name} \6{name}". agetty fills in the best IPv4 and IPv6 address
+# (global before link-local) and redraws the login screen when one
+# changes, so this only runs when interfaces come and go: at boot, once the
+# network is up, and from udev
+set -eu
+issue=${ISSUE:-/run/issue.d/ip.issue}
+mkdir -p "${issue%/*}"
+# udev runs it once per interface, in parallel at boot
+exec 9>"${issue%/*}/.ip.lock"
+flock 9
 
-update() {
-  local ips
-  ips=$(
-    ip -4 -br addr show | awk '
-      $1 != "lo" && $2 != "DOWN" && $3 != "" {
-        sub(/@.*/, "", $1)
-        sub(/\/.*/, "", $3)
-        print $1 ": " $3
-      }'
-  ) || return
-  ips="${ips:-No IP address}"
-  if [[ ! -e "$issue" || "$(cat "$issue")" != "$ips" ]]; then
-    printf '%s\n\n' "$ips" >"$issue.tmp"
-    mv -f "$issue.tmp" "$issue"
-    agetty --reload
+lines=
+for dev in /sys/class/net/*; do
+  name=${dev##*/}
+  [[ -d $dev ]] || continue                      # bonding_masters
+  if [[ ${ACTION:-} == remove && $name == "${INTERFACE:-}" ]]; then
+    continue                                     # sysfs may still show it
   fi
-}
-
-mkdir -p /run/issue.d
-# echo: the first update, once ip monitor is running
-{ echo; exec ip monitor link address; } | while read -r _; do
-  sleep 1  # changes come in bursts: skip to the end
-  while read -r -t 0.1 _; do :; done
-  update
+  [[ $(<"$dev/type") != 772 ]] || continue       # loopback
+  [[ ! -e $dev/master ]] || continue             # bridge or bond port
+  # Container and VM NICs, Proxmox firewall bridges: by name too, as udev
+  # runs this before they join a bridge
+  case $name in
+    veth* | tap* | vnet* | fwbr* | fwpr* | fwln*) continue ;;
+  esac
+  lines+="$name: \\4{$name} \\6{$name}"$'\n'
 done
+
+if [[ -z $lines ]]; then
+  [[ -e $issue ]] || exit 0
+  rm -f "$issue"
+elif [[ ! -e $issue || "$(<"$issue")" != "${lines%$'\n'}" ]]; then
+  printf '%s\n' "$lines" >"$issue.tmp"
+  mv -f "$issue.tmp" "$issue"
+else
+  exit 0
+fi
+agetty --reload || true
 EOF
 
-COPY <<'EOF' /pkg/usr/lib/systemd/system/etc-issue.service
+# At boot after the network is up: bridge and bond ports join after udev
+# has seen them, and that sends no uevent
+COPY <<'EOF' /pkg/usr/lib/systemd/system/update-etc-issue.service
 [Unit]
 Description=Show IP addresses on the login screen
+Wants=network-online.target
+After=network-online.target
 
 [Service]
+Type=oneshot
 ExecStart=/usr/local/sbin/update-etc-issue
-Restart=always
-RestartSec=5
 
 [Install]
 WantedBy=multi-user.target
+EOF
+
+# udev passes ACTION and INTERFACE, which the script reads on remove
+COPY <<'EOF' /pkg/usr/lib/udev/rules.d/90-update-etc-issue.rules
+SUBSYSTEM=="net", ACTION=="add|move|remove", RUN+="/usr/local/sbin/update-etc-issue"
 EOF
 
 COPY <<'EOF' /pkg/DEBIAN/postinst
@@ -63,53 +82,57 @@ if [ "$1" = configure ] || [ "$1" = abort-upgrade ] ||
     # The ansible setup's leftovers: they overwrite /etc/issue
     rm -f "${DPKG_ROOT:-}/etc/network/if-up.d/update-issue" \
         "${DPKG_ROOT:-}/etc/network/if-down.d/update-issue"
+    # Older versions ran a daemon as etc-issue.service
+    if [ -z "${DPKG_ROOT:-}" ] && [ -d /run/systemd/system ]; then
+        systemctl stop etc-issue.service >/dev/null 2>&1 || true
+    fi
+    if [ -x /usr/bin/deb-systemd-helper ]; then
+        deb-systemd-helper purge etc-issue.service >/dev/null || true
+    fi
     # Enables on first install. was-enabled is false only if the admin
     # disabled it, then just record any new symlinks for purge
-    if deb-systemd-helper --quiet was-enabled etc-issue.service; then
-        deb-systemd-helper enable etc-issue.service >/dev/null || true
+    if deb-systemd-helper --quiet was-enabled update-etc-issue.service; then
+        deb-systemd-helper enable update-etc-issue.service >/dev/null || true
     else
-        deb-systemd-helper update-state etc-issue.service >/dev/null || true
+        deb-systemd-helper update-state update-etc-issue.service >/dev/null || true
     fi
     if [ -d /run/systemd/system ]; then
         systemctl --system daemon-reload >/dev/null || true
-        # $2: the version upgraded from, if any. deb-systemd-invoke leaves a
-        # disabled unit alone
-        if [ -n "$2" ]; then
-            action=restart
-        else
-            action=start
-        fi
-        deb-systemd-invoke "$action" etc-issue.service >/dev/null || true
     fi
-fi
-EOF
-
-COPY <<'EOF' /pkg/DEBIAN/prerm
-#!/bin/sh
-set -e
-# Only on remove: on upgrade it keeps running until postinst restarts it
-if [ -z "${DPKG_ROOT:-}" ] && [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    deb-systemd-invoke stop etc-issue.service >/dev/null || true
+    # The script, not the unit: starting that would wait for
+    # network-online.target
+    if [ -z "${DPKG_ROOT:-}" ]; then
+        /usr/local/sbin/update-etc-issue || true
+    fi
 fi
 EOF
 
 COPY <<'EOF' /pkg/DEBIAN/postrm
 #!/bin/sh
 set -e
-if [ "$1" = remove ] && [ -d /run/systemd/system ]; then
-    systemctl --system daemon-reload >/dev/null || true
+if [ "$1" = remove ] && [ -z "${DPKG_ROOT:-}" ]; then
+    if [ -d /run/systemd/system ]; then
+        systemctl --system daemon-reload >/dev/null || true
+    fi
+    if [ -e /run/issue.d/ip.issue ]; then
+        rm -f /run/issue.d/ip.issue /run/issue.d/.ip.lock
+        agetty --reload || true
+    fi
 fi
 if [ "$1" = purge ] && [ -x /usr/bin/deb-systemd-helper ]; then
-    deb-systemd-helper purge etc-issue.service >/dev/null || true
+    deb-systemd-helper purge update-etc-issue.service >/dev/null || true
 fi
 EOF
 
-RUN chmod 0755 /pkg/usr/local/sbin/update-etc-issue /pkg/DEBIAN/postinst /pkg/DEBIAN/prerm /pkg/DEBIAN/postrm && \
+RUN chmod 0755 /pkg/usr/local/sbin/update-etc-issue /pkg/DEBIAN/postinst /pkg/DEBIAN/postrm && \
     bash -n /pkg/usr/local/sbin/update-etc-issue && \
-    sh -n /pkg/DEBIAN/postinst && sh -n /pkg/DEBIAN/prerm && sh -n /pkg/DEBIAN/postrm
+    sh -n /pkg/DEBIAN/postinst && sh -n /pkg/DEBIAN/postrm && \
+    ISSUE=/tmp/test/ip.issue /pkg/usr/local/sbin/update-etc-issue && \
+    ls /sys/class/net && cat /tmp/test/ip.issue && rm -rf /tmp/test
 
 # Version is the build date (YYYYMMDD).
-# util-linux 2.41: agetty reads /run/issue.d even if /etc/issue exists
+# util-linux 2.41: agetty reads /run/issue.d even if /etc/issue exists.
+# \4{iface}, \6{iface} and their netlink redraw go back to 2.28
 RUN VERSION=$(date +%Y%m%d) && \
     { \
       echo "Package: etc-issue"; \
@@ -118,11 +141,11 @@ RUN VERSION=$(date +%Y%m%d) && \
       echo "Priority: optional"; \
       echo "Maintainer: none"; \
       echo "Architecture: all"; \
-      echo "Depends: iproute2, systemd, util-linux (>= 2.41)"; \
+      echo "Depends: systemd, udev, util-linux (>= 2.41)"; \
       echo "Installed-Size: $(du -sk /pkg/usr | cut -f1)"; \
       echo "Description: Show IP addresses on the login screen"; \
-      echo " Keeps the IPv4 address of each interface in /run/issue.d/ip.issue, which"; \
-      echo " agetty shows after /etc/issue."; \
+      echo " Lists the network interfaces in /run/issue.d/ip.issue, which agetty"; \
+      echo " shows after /etc/issue, filling in and updating their IPv4 and IPv6 addresses."; \
     } >/pkg/DEBIAN/control && \
     cat /pkg/DEBIAN/control && \
     mkdir /dist && \
