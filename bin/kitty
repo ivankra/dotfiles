@@ -1,16 +1,23 @@
 #!/usr/bin/env bash
 
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
 # Fall back to software renderer on virgl
 if command -v glxinfo >/dev/null 2>&1 &&
    [[ "$(glxinfo -B 2>/dev/null | sed -n 's/^OpenGL renderer string: //p')" == *virgl* ]]; then
   export LIBGL_ALWAYS_SOFTWARE=1
 fi
 
-for kitty in ~/.local/kitty.app/bin/kitty {,/usr}/{bin,sbin}/kitty; do
-  if [[ -x "$kitty" ]]; then
-    exec "$kitty" "$@"
-  fi
-done
-
-echo "kitty: not found" >&2
-exit 127
+if [[ -x ~/.local/kitty.app/bin/kitty ]]; then
+  exec ~/.local/kitty.app/bin/kitty "$@"
+fi
+bin=$(find_shadowed_bin) || exit
+exec "$bin" "$@"

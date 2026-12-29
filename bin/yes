@@ -1,13 +1,20 @@
 #!/usr/bin/env bash
 
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
 if [[ -t 1 ]]; then
   echo "~/.dotfiles/bin/yes: not trashing tty" >&2
   echo "${1:-y}"
   exit 0
 fi
 
-if [[ -f /bin/yes ]]; then
-  exec /bin/yes "$@"
-else
-  exec /usr/bin/yes "$@"
-fi
+bin=$(find_shadowed_bin) || exit
+exec "$bin" "$@"

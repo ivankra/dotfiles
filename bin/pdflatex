@@ -1,7 +1,18 @@
 #!/usr/bin/env bash
 # Wrapper around /usr/bin/pdflatex that removes common aux files on success.
 
-/usr/bin/pdflatex "$@"
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
+bin=$(find_shadowed_bin) || exit
+"$bin" "$@"
 status=$?
 
 if [[ $status -eq 0 && -n $1 ]]; then

@@ -3,10 +3,21 @@
 # Workaround for GTK4 bug X11: hangs reading xsel's 4000-byte INCR chunks
 set -eu
 
-# Run the real xsel: the first one on PATH that isn't this script.
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
+# Run the real xsel
 real_xsel() {
-    for p in $(which -a xsel); do [[ $p -ef $0 ]] || exec "$p" "$@"; done
-    echo "xsel: real xsel not found" >&2; exit 1
+    local bin
+    bin=$(find_shadowed_bin) || exit
+    exec "$bin" "$@"
 }
 command -v xclip >/dev/null || real_xsel "$@"
 

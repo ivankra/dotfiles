@@ -1,7 +1,19 @@
 #!/usr/bin/env bash
+
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
 if [[ -f ~/.dotfiles/synaptic.conf && ! -f ~/.config/synaptic/synaptic.conf ]]; then
   mkdir -m 0700 ~/.config/synaptic
   cp -f ~/.dotfiles/synaptic.conf ~/.config/synaptic/synaptic.conf
 fi
 rm -rf ~/.synaptic
-exec /usr/sbin/synaptic "$@"
+bin=$(find_shadowed_bin) || exit
+exec "$bin" "$@"

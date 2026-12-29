@@ -1,5 +1,15 @@
 #!/usr/bin/env bash
 
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
 if [[ "$HIDPI" == "1" ]]; then
   export GDK_SCALE=1
 fi
@@ -8,4 +18,5 @@ if [[ -d /usr/share/themes/Yaru ]]; then
   export GTK_THEME=Yaru:dark
 fi
 
-exec /usr/bin/gvimdiff "$@"
+bin=$(find_shadowed_bin) || exit
+exec "$bin" "$@"
