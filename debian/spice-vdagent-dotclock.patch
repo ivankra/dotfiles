@@ -1,0 +1,15 @@
+Fix dotClock units.
+https://gitlab.freedesktop.org/spice/linux/vd_agent/-/merge_requests/66
+
+diff --git a/src/vdagent/x11-randr.c b/src/vdagent/x11-randr.c
+index 037aded..6e1d54a 100644
+--- a/src/vdagent/x11-randr.c
++++ b/src/vdagent/x11-randr.c
+@@ -321,6 +321,7 @@ static void set_reduced_cvt_mode(XRRModeInfo *mode, int width, int height)
+     /* 15/13. Find pixel clock frequency (kHz for xf86) */
+     mode->dotClock = mode->hTotal * 1000.0 / HPeriod;
+     mode->dotClock -= mode->dotClock % CVT_CLOCK_STEP;
++    mode->dotClock *= 1000;
+ 
+ }
+ 

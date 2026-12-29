@@ -1,5 +1,6 @@
-# spice-vdagent from Debian sid's source, built on stable, with a dotClock fix for RandR:
-# https://gitlab.freedesktop.org/spice/linux/vd_agent/-/merge_requests/66
+# spice-vdagent from Debian sid's source, built on stable, with patches:
+# - spice-vdagent-dotclock.patch: vd_agent MR 66
+# - spice-vdagent-muffin.patch: Cinnamon Wayland: also try Muffin's DisplayConfig
 # Epoch 1: keeps it ahead of Debian's own versions.
 FROM debian:stable
 
@@ -15,6 +16,9 @@ RUN apt-get update && \
 
 WORKDIR /build
 
+COPY spice-vdagent-dotclock.patch /build/
+COPY spice-vdagent-muffin.patch /build/
+
 ARG DEB_BUILD_OPTIONS="noddebs"
 ENV DEB_BUILD_OPTIONS=${DEB_BUILD_OPTIONS}
 ENV DEBFULLNAME="dotfiles" DEBEMAIL="dotfiles@localhost"
@@ -27,10 +31,8 @@ RUN dget -u -d "$DSC" && \
     echo "$DSC_SHA256  ${DSC##*/}" | sha256sum -c && \
     dpkg-source -x "${DSC##*/}" src && \
     cd src && \
-    sed -i '/mode->dotClock -= mode->dotClock % CVT_CLOCK_STEP;/a\    mode->dotClock *= 1000;' \
-        src/vdagent/x11-randr.c && \
-    grep -q 'mode->dotClock \*= 1000;' src/vdagent/x11-randr.c && \
-    dch -v "1:$(dpkg-parsechangelog -SVersion)+dotclock1" "Fix dotClock units (vd_agent MR 66)." && \
+    for p in /build/spice-vdagent-*.patch; do patch -p1 --no-backup-if-mismatch <"$p" || exit 1; done && \
+    dch -v "1:$(dpkg-parsechangelog -SVersion)+patched" "Apply dotfiles patches." && \
     dch -r "" && \
     mk-build-deps --install --remove \
         --tool "apt-get -y --no-install-recommends" debian/control && \

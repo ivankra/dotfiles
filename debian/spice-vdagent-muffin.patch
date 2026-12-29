@@ -1,0 +1,29 @@
+Also try Muffin's DisplayConfig. Without it, Cinnamon Wayland at scale 2
+gets a 1920x1080 uinput tablet on a 3840x2160 screen.
+
+diff --git a/src/vdagent/mutter.c b/src/vdagent/mutter.c
+index 70998bb..d5d7c5e 100644
+--- a/src/vdagent/mutter.c
++++ b/src/vdagent/mutter.c
+@@ -85,6 +85,21 @@ VDAgentMutterDBus *vdagent_mutter_create(GHashTable *connector_mapping)
+         return NULL;
+     }
+ 
++    // Cinnamon's Muffin is a Mutter fork with the same API under its own name
++    gchar *owner = g_dbus_proxy_get_name_owner(mutter->dbus_proxy);
++    if (!owner) {
++        GDBusProxy *muffin = g_dbus_proxy_new_for_bus_sync(G_BUS_TYPE_SESSION, flags, NULL,
++                                                           "org.cinnamon.Muffin.DisplayConfig",
++                                                           "/org/cinnamon/Muffin/DisplayConfig",
++                                                           "org.cinnamon.Muffin.DisplayConfig",
++                                                           NULL, NULL);
++        if (muffin) {
++            g_object_unref(mutter->dbus_proxy);
++            mutter->dbus_proxy = muffin;
++        }
++    }
++    g_free(owner);
++
+     return mutter;
+ }
+ 
