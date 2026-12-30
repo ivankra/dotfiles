@@ -1,4 +1,4 @@
-# ghostty from github.com/ivankra/ghostty branch dev, built with the Zig version
+# ghostty from github.com/ivankra/ghostty branch next, built with the Zig version
 # it pins in build.zig.zon, packaged with dpkg-deb.
 FROM debian:stable
 
@@ -33,7 +33,7 @@ RUN git clone --depth=1 -b ${BLUEPRINT_VERSION} \
     meson install -C /blueprint/build && \
     blueprint-compiler --version
 
-RUN git clone --depth=1 -b dev https://github.com/ivankra/ghostty.git /src
+RUN git clone --depth=1 -b next https://github.com/ivankra/ghostty.git /src
 
 WORKDIR /src
 

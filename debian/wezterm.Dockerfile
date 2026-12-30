@@ -1,4 +1,4 @@
-# wezterm from github.com/ivankra/wezterm branch dev, packaged with upstream's ci/deploy.sh
+# wezterm from github.com/ivankra/wezterm branch next, packaged with upstream's ci/deploy.sh
 FROM debian:stable
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -37,7 +37,7 @@ RUN apt-get update && \
 
 RUN rustup set profile minimal && rustup default stable
 
-RUN git clone --depth=1 --recurse-submodules --shallow-submodules -b dev \
+RUN git clone --depth=1 --recurse-submodules --shallow-submodules -b next \
         https://github.com/ivankra/wezterm.git /src
 
 WORKDIR /src

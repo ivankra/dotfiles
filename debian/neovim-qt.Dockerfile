@@ -1,4 +1,4 @@
-# neovim-qt from github.com/ivankra/neovim-qt branch dev, with Debian's packaging.
+# neovim-qt from github.com/ivankra/neovim-qt branch next, with Debian's packaging.
 FROM debian:stable
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -36,7 +36,7 @@ ENV DEB_BUILD_OPTIONS=${DEB_BUILD_OPTIONS}
 ENV DEBFULLNAME="dotfiles" DEBEMAIL="dotfiles@localhost"
 
 RUN apt-get source neovim-qt/sid && \
-    git clone --depth=1 -b dev https://github.com/ivankra/neovim-qt.git src
+    git clone --depth=1 -b next https://github.com/ivankra/neovim-qt.git src
 
 # Debian patches that no longer apply are already upstream (msgpack-c 7 fixes)
 RUN cp -r neovim-qt-*/debian src/ && \
@@ -49,7 +49,7 @@ RUN cp -r neovim-qt-*/debian src/ && \
     fi && \
     upstream=$(dpkg-parsechangelog -SVersion | sed 's/-[^-]*$//') && \
     dch -v "$upstream+git$(git log -1 --format=%cd.%h --date=format:%Y%m%d)-1" \
-        "Build from github.com/ivankra/neovim-qt branch dev." && \
+        "Build from github.com/ivankra/neovim-qt branch next." && \
     dch -r "" && \
     mk-build-deps --install --remove \
         --tool "apt-get -y --no-install-recommends" debian/control && \
