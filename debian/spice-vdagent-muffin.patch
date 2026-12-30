@@ -1,29 +1,128 @@
-Also try Muffin's DisplayConfig. Without it, Cinnamon Wayland at scale 2
-gets a 1920x1080 uinput tablet on a 3840x2160 screen.
+From a56b6c1dc01eff07114ecfc78aa361bf32fa9c3e Mon Sep 17 00:00:00 2001
+From: Ivan Krasilnikov <ivank@ivank.me>
+Date: Wed, 30 Dec 2026 05:05:58 -0800
+Subject: [PATCH] vdagent/mutter: Support Cinnamon's Muffin
+
+Muffin is a fork of Mutter with the same D-Bus API under its own name.
+Query it instead of Mutter when it is running. This fixes broken pointer
+on Cinnamon Wayland with display scaling.
+
+Fixes #57
+---
+ src/vdagent/mutter.c | 65 ++++++++++++++++++++++++++++++--------------
+ 1 file changed, 45 insertions(+), 20 deletions(-)
 
 diff --git a/src/vdagent/mutter.c b/src/vdagent/mutter.c
-index 70998bb..d5d7c5e 100644
+index 70998bb..dad9b1c 100644
 --- a/src/vdagent/mutter.c
 +++ b/src/vdagent/mutter.c
-@@ -85,6 +85,21 @@ VDAgentMutterDBus *vdagent_mutter_create(GHashTable *connector_mapping)
+@@ -45,10 +45,35 @@
+ 
+ 
+ struct VDAgentMutterDBus {
+-    GDBusProxy *dbus_proxy;
++    GDBusProxy *mutter_proxy;
++    // Cinnamon's fork of Mutter, same API
++    GDBusProxy *muffin_proxy;
+     GHashTable *connector_mapping;
+ };
+ 
++static GDBusProxy *vdagent_mutter_proxy_new(const char *name, const char *path)
++{
++    GError *error = NULL;
++    GDBusProxyFlags flags = (G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START
++                            | G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES
++                            | G_DBUS_PROXY_FLAGS_DO_NOT_CONNECT_SIGNALS);
++
++    GDBusProxy *proxy = g_dbus_proxy_new_for_bus_sync(G_BUS_TYPE_SESSION,
++                                                      flags,
++                                                      NULL,
++                                                      name,
++                                                      path,
++                                                      name,
++                                                      NULL,
++                                                      &error);
++    if (!proxy) {
++        syslog(LOG_WARNING, "display: failed to create dbus proxy: %s", error->message);
++        g_clear_error(&error);
++    }
++
++    return proxy;
++}
++
+ /**
+  * Initialise a communication to Mutter through its DBUS interface.
+  *
+@@ -61,26 +86,15 @@ struct VDAgentMutterDBus {
+  */
+ VDAgentMutterDBus *vdagent_mutter_create(GHashTable *connector_mapping)
+ {
+-    GError *error = NULL;
+     VDAgentMutterDBus *mutter = g_new0(VDAgentMutterDBus, 1);
+ 
+     mutter->connector_mapping = g_hash_table_ref(connector_mapping);
+ 
+-    GDBusProxyFlags flags = (G_DBUS_PROXY_FLAGS_DO_NOT_AUTO_START
+-                            | G_DBUS_PROXY_FLAGS_DO_NOT_LOAD_PROPERTIES
+-                            | G_DBUS_PROXY_FLAGS_DO_NOT_CONNECT_SIGNALS);
+-
+-    mutter->dbus_proxy = g_dbus_proxy_new_for_bus_sync(G_BUS_TYPE_SESSION,
+-                                                       flags,
+-                                                       NULL,
+-                                                       "org.gnome.Mutter.DisplayConfig",
+-                                                       "/org/gnome/Mutter/DisplayConfig",
+-                                                       "org.gnome.Mutter.DisplayConfig",
+-                                                       NULL,
+-                                                       &error);
+-    if (!mutter->dbus_proxy) {
+-        syslog(LOG_WARNING, "display: failed to create dbus proxy: %s", error->message);
+-        g_clear_error(&error);
++    mutter->mutter_proxy = vdagent_mutter_proxy_new("org.gnome.Mutter.DisplayConfig",
++                                                    "/org/gnome/Mutter/DisplayConfig");
++    mutter->muffin_proxy = vdagent_mutter_proxy_new("org.cinnamon.Muffin.DisplayConfig",
++                                                    "/org/cinnamon/Muffin/DisplayConfig");
++    if (!mutter->mutter_proxy || !mutter->muffin_proxy) {
+         vdagent_mutter_destroy(mutter);
          return NULL;
      }
+@@ -91,7 +105,8 @@ VDAgentMutterDBus *vdagent_mutter_create(GHashTable *connector_mapping)
  
-+    // Cinnamon's Muffin is a Mutter fork with the same API under its own name
-+    gchar *owner = g_dbus_proxy_get_name_owner(mutter->dbus_proxy);
-+    if (!owner) {
-+        GDBusProxy *muffin = g_dbus_proxy_new_for_bus_sync(G_BUS_TYPE_SESSION, flags, NULL,
-+                                                           "org.cinnamon.Muffin.DisplayConfig",
-+                                                           "/org/cinnamon/Muffin/DisplayConfig",
-+                                                           "org.cinnamon.Muffin.DisplayConfig",
-+                                                           NULL, NULL);
-+        if (muffin) {
-+            g_object_unref(mutter->dbus_proxy);
-+            mutter->dbus_proxy = muffin;
-+        }
-+    }
-+    g_free(owner);
-+
-     return mutter;
+ void vdagent_mutter_destroy(VDAgentMutterDBus *mutter)
+ {
+-    g_clear_object(&mutter->dbus_proxy);
++    g_clear_object(&mutter->mutter_proxy);
++    g_clear_object(&mutter->muffin_proxy);
+     g_hash_table_unref(mutter->connector_mapping);
+     g_free(mutter);
  }
+@@ -160,7 +175,17 @@ GArray *vdagent_mutter_get_resolutions(VDAgentMutterDBus *mutter,
+         return res_array;
+     }
  
+-    GVariant *values = g_dbus_proxy_call_sync(mutter->dbus_proxy,
++    // use Muffin if it is running
++    GDBusProxy *dbus_proxy = mutter->mutter_proxy;
++    const char *wm = "mutter";
++    gchar *muffin_owner = g_dbus_proxy_get_name_owner(mutter->muffin_proxy);
++    if (muffin_owner) {
++        dbus_proxy = mutter->muffin_proxy;
++        wm = "muffin";
++        g_free(muffin_owner);
++    }
++
++    GVariant *values = g_dbus_proxy_call_sync(dbus_proxy,
+                                               "GetCurrentState",
+                                               NULL,
+                                               G_DBUS_CALL_FLAGS_NONE,
+@@ -168,7 +193,7 @@ GArray *vdagent_mutter_get_resolutions(VDAgentMutterDBus *mutter,
+                                               NULL,
+                                               &error);
+     if (!values) {
+-        syslog(LOG_WARNING, "display: failed to call GetCurrentState from mutter over DBUS");
++        syslog(LOG_WARNING, "display: failed to call GetCurrentState from %s over DBUS", wm);
+         if (error != NULL) {
+             syslog(LOG_WARNING, "   error message: %s", error->message);
+             g_clear_error(&error);
+-- 
+2.47.3
+
