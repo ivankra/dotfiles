@@ -8,8 +8,9 @@ source /usr/share/bash-completion/completions/git
 # a..b. git's completion is -o nospace: add the trailing space or / ourselves.
 # "my f: add none, so bash falls back to its own file completion, which
 # handles the open quote (our my\ file would be wrong inside it).
+# ~/f: same, %q would turn it into a literal \~/f.
 __dot_git_files () {
-  [[ $cur == [-\"\']* || $cur == *:* || $cur == *..* ]] && return
+  [[ $cur == [-~\"\']* || $cur == *:* || $cur == *..* ]] && return
   local dequoted_word f q
   __git_dequote "$cur"  # my\ fi -> my fi
   while IFS= read -r f; do
