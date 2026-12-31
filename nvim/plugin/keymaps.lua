@@ -68,6 +68,24 @@ if vim.diagnostic.jump then
 end
 --- }}}
 
+-- Treesitter: <leader>uT toggle highlighting, <leader>ui/uI inspect {{{
+if vim.show_pos then
+  vim.keymap.set("n", "<leader>uT", function()
+    if vim.treesitter.highlighter.active[vim.api.nvim_get_current_buf()] then
+      vim.treesitter.stop()
+    else
+      pcall(vim.treesitter.start) -- no-op without a parser
+    end
+  end, { desc = "Toggle Treesitter Highlight" })
+  vim.keymap.set("n", "<leader>ui", vim.show_pos, { desc = "Inspect Pos" })
+  -- I: show each node's language (injections)
+  vim.keymap.set("n", "<leader>uI", function()
+    vim.treesitter.inspect_tree()
+    vim.api.nvim_input("I")
+  end, { desc = "Inspect Tree" })
+end
+--- }}}
+
 -- n forward, N backward, also after ? and #. zv: mappings skip 'foldopen'
 vim.keymap.set("n", "n", "'Nn'[v:searchforward].'zv'", { expr = true, desc = "Next search result" })
 vim.keymap.set({ "x", "o" }, "n", "'Nn'[v:searchforward]", { expr = true, desc = "Next search result" })
