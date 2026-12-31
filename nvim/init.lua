@@ -145,8 +145,8 @@ require("lazy").setup({
   performance = {
     rtp = {
       disabled_plugins = {
-        -- Disable netrw in favor of nvim-tree/oil
-        "netrwPlugin",
+        -- Disable netrw in favor of nvim-tree/oil (0.10+)
+        vim.fn.has("nvim-0.10") == 1 and "netrwPlugin" or nil,
       },
     },
   },

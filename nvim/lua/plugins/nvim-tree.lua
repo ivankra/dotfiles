@@ -177,6 +177,7 @@ return {
   {
     "nvim-tree/nvim-tree.lua",
     dev = true,
+    cond = vim.fn.has("nvim-0.10") == 1,
     -- Lazy: oil.nvim handles directory buffers, so nothing needs the tree at startup
     cmd = { "NvimTreeToggle", "NvimTreeOpen", "NvimTreeFocus", "NvimTreeFindFile", "NvimTreeFindFileToggle" },
     dependencies = { vim.g.icons_plugin },

@@ -96,6 +96,7 @@ return {
     "catppuccin/nvim",
     name = "catppuccin.nvim",
     dev = true,
+    cond = vim.fn.has("nvim-0.10") == 1,
     event = "VeryLazy",
     opts = { flavour = "mocha" },
   },

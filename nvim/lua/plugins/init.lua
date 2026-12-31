@@ -131,7 +131,7 @@ return {
   -- TODO: once on nvim 0.13+, drop this and modules/hotreload.nvim; check the
   -- built-in watcher works and plugin/autocmds.lua's checktime still fits.
   {
-    "ivankra/hotreload.nvim",
+    "diogo464/hotreload.nvim",
     dev = true,
     lazy = false,
     cond = vim.fn.has("nvim-0.10") == 1 and vim.fn.has("nvim-0.13") == 0,
@@ -142,6 +142,7 @@ return {
   {
     "stevearc/oil.nvim",
     dev = true,
+    cond = vim.fn.has("nvim-0.10") == 1,
     -- Not lazy: oil replaces netrw for `nvim <dir>`, so it must load at startup
     lazy = false,
     keys = {
@@ -321,7 +322,7 @@ return {
   {
     "lewis6991/gitsigns.nvim",
     dev = true,
-    cond = vim.fn.has("nvim-0.11") == 1,
+    cond = vim.fn.has("nvim-0.12") == 1,
     event = "VimEnter",
     opts = {
       signcolumn = true, -- the default; see plugin/statuscolumn.lua
@@ -505,6 +506,7 @@ return {
   {
     "hat0uma/csvview.nvim",
     dev = true,
+    cond = vim.fn.has("nvim-0.10") == 1,
     --cmd = { "CsvViewEnable", "CsvViewDisable", "CsvViewToggle" },
     cmd = { "CsvViewToggle" },
     keys = {
