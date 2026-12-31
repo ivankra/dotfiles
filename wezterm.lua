@@ -40,7 +40,7 @@ if is_mac then
 else
   config.font_size = 12.0
   config.window_frame.font = wezterm.font('Noto Sans')
-  config.window_frame.font_size = 10.0
+  config.window_frame.font_size = 9.0
 end
 
 config.adjust_window_size_when_changing_font_size = false
@@ -52,6 +52,38 @@ config.window_padding = { left = '2px', right = '2px', top = '12px', bottom = '2
 
 if not is_mac then
   config.integrated_title_button_style = 'Gnome'
+end
+
+-- }}}
+
+-- Gnome-style fancy tab bar (ivankra/wezterm t/31-gnome-tabs) {{{
+
+local gnome_tabs = not is_mac and pcall(function()
+  config.fancy_tab_bar_style = 'Gnome'
+end)
+
+local frame = config.window_frame
+if gnome_tabs and frame.active_titlebar_bg and frame.active_titlebar_fg then
+  local bar, fg = frame.active_titlebar_bg, frame.active_titlebar_fg
+  local b = { wezterm.color.parse(bar):srgba_u8() }
+  local f = { wezterm.color.parse(fg):srgba_u8() }
+  local function shade(alpha)
+    local c = {}
+    for i = 1, 3 do
+      c[i] = math.floor(b[i] + (f[i] - b[i]) * alpha + 0.5)
+    end
+    return string.format('#%02x%02x%02x', c[1], c[2], c[3])
+  end
+
+  config.colors = config.colors or {}
+  config.colors.tab_bar = config.colors.tab_bar or {}
+  local tab_bar = config.colors.tab_bar
+  tab_bar.active_tab = { bg_color = shade(0.1), fg_color = fg }
+  tab_bar.inactive_tab = { bg_color = bar, fg_color = fg }
+  tab_bar.inactive_tab_hover = { bg_color = shade(0.07), fg_color = fg }
+  tab_bar.new_tab = { bg_color = bar, fg_color = fg }
+  tab_bar.new_tab_hover = { bg_color = shade(0.07), fg_color = fg }
+  tab_bar.inactive_tab_edge = shade(0.1) -- separators between tabs
 end
 
 -- }}}
