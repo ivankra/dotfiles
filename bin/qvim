@@ -1,5 +1,7 @@
 #!/usr/bin/env bash
 if command -v nvim-qt >/dev/null 2>&1; then
+  # Silence qDebug() spam from the qt6ct platform theme
+  export QT_LOGGING_RULES="${QT_LOGGING_RULES:+$QT_LOGGING_RULES;}default.debug=false"
   exec nvim-qt "$@"
 else
   exec gvim "$@"
