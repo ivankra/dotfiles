@@ -353,7 +353,10 @@ remove_ln() {
 # Clone missing submodules from debian/dotfiles package's shallow repos
 # if they have the pinned commit, `make -C modules init` fetches the rest
 init_modules_from_pkg() {
-  local sha path name src
+  local sha path name src gitconfig
+  # Not -c safe.directory: git unsets GIT_CONFIG_PARAMETERS for clone's
+  # upload-pack, and older git (2.47) checks <src>/.git's ownership there
+  gitconfig=$(mktemp)
   while read -r _ _ sha path; do
     src="$DOTFILES_PKG_MODULES/${path#modules/}"
     if [[ -e "$path/.git" || ! -d "$src/.git" ]] ||
@@ -365,10 +368,14 @@ init_modules_from_pkg() {
     [[ -n "$name" ]] || continue
     echo "Cloning $path from $src"
     git submodule init -q -- "$path"
-    git -c "submodule.$name.url=$src" -c safe.directory="$src" -c protocol.file.allow=always \
+    printf '%s\n' '[init] defaultBranch = master' "[safe] directory = \"$src\"" \
+      "[safe] directory = \"$src/.git\"" >"$gitconfig"  # init: silences a hint
+    GIT_CONFIG_GLOBAL="$gitconfig" \
+      git -c "submodule.$name.url=$src" -c protocol.file.allow=always \
       submodule update -q -- "$path" || echo "Warning: failed to clone $path from $src"
     git submodule sync -q -- "$path"  # origin: upstream URL from .gitmodules
   done < <(git ls-tree -r HEAD modules | grep '^160000 commit ')
+  rm -f "$gitconfig"
 }
 
 # --git: turn debian/dotfiles package's clone into a normal repo
