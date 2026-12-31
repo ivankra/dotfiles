@@ -975,6 +975,10 @@ if [[ $UID != 0 ]] && is_linux; then
   # Exec has no absolute path, so this is fine for /etc/skel too
   setup_cp gui-login.desktop ~/.config/autostart/dotfiles-gui-login.desktop
 
+  if systemd-detect-virt -q --vm 2>/dev/null; then
+    setup_cp bin/vm-resolution.desktop ~/.config/autostart/vm-resolution.desktop
+  fi
+
   # Overrides the one in /etc/xdg/autostart
   setup_cp user-dirs-update-gtk.desktop ~/.config/autostart/user-dirs-update-gtk.desktop
 

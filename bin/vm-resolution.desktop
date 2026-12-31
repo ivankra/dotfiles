@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=VM resolution
+Comment=~/.dotfiles/bin/vm-resolution, installed by ~/.dotfiles/setup.sh
+Exec=sh -c "exec ~/.dotfiles/bin/vm-resolution"
+NoDisplay=true
+Terminal=false
+X-GNOME-Autostart-enabled=true
+X-GNOME-AutoRestart=false

@@ -1,0 +1,84 @@
+#!/usr/bin/env python3
+"""Keeps a UTM VM's resolution across reboots on Cinnamon Wayland.
+
+When the SPICE agent connects at boot, UTM sends the size of its window fitted
+to the firmware screen, and Wayland Muffin follows it. On X11 it would restore
+last save resolution - do that instead.
+"""
+
+import os
+import syslog
+import time
+
+import gi
+
+gi.require_version("Gio", "2.0")
+from gi.repository import Gio, GLib
+
+STATE = os.path.expanduser(os.environ.get("XDG_STATE_HOME", "~/.local/state")
+                           + "/vm-resolution")
+RESTORE_UNTIL = time.monotonic() + 20
+
+
+def load():
+    try:
+        w, h, scale = open(STATE).read().split()
+        return int(w), int(h), float(scale)
+    except (OSError, ValueError):
+        return None
+
+
+def call(proxy, method, args=None):
+    try:
+        return proxy.call_sync(method, args, Gio.DBusCallFlags.NONE, -1, None).unpack()
+    except GLib.Error as e:
+        syslog.syslog(f"{method}: {e.message}")
+
+
+def on_change(proxy):
+    state = call(proxy, "GetCurrentState")
+    if not state or len(state[1]) != 1 or len(state[2]) != 1:
+        return  # one display only
+    serial, [((connector, *_), modes, _)], [logical], _ = state
+    mode = next((m for m in modes if m[6].get("is-current")), None)
+    if not mode:
+        return
+    current = (mode[1], mode[2], logical[2])
+    saved = load()
+
+    if time.monotonic() >= RESTORE_UNTIL:
+        if current != saved:
+            os.makedirs(os.path.dirname(STATE), exist_ok=True)
+            with open(STATE, "w") as f:
+                f.write("%d %d %r\n" % current)  # %r: exact scale
+            syslog.syslog("saved %dx%d scale %g" % current)
+        return
+
+    # Modes come highest refresh rate first
+    mode = saved and current != saved and next(
+        (m for m in modes if (m[1], m[2]) == saved[:2]), None)
+    if not mode:
+        return
+    scale = saved[2] if saved[2] in mode[5] else mode[4]
+    syslog.syslog("restoring %dx%d scale %g over %dx%d" % (*saved[:2], scale, *current[:2]))
+    call(proxy, "ApplyMonitorsConfig", GLib.Variant(  # 1: temporary
+        "(uua(iiduba(ssa{sv}))a{sv})",
+        (serial, 1, [(0, 0, scale, 0, True, [(connector, mode[0], {})])], {})))
+
+
+def main():
+    if (os.environ.get("XDG_SESSION_TYPE") != "wayland"
+            or not os.path.exists("/dev/virtio-ports/com.redhat.spice.0")):
+        return
+    name = "org.cinnamon.Muffin.DisplayConfig"
+    proxy = Gio.DBusProxy.new_for_bus_sync(
+        Gio.BusType.SESSION, Gio.DBusProxyFlags.DO_NOT_LOAD_PROPERTIES, None,
+        name, "/org/cinnamon/Muffin/DisplayConfig", name, None)
+    proxy.connect("g-signal", lambda p, _sender, signal, _params:
+                  signal == "MonitorsChanged" and on_change(p))
+    on_change(proxy)
+    GLib.MainLoop().run()
+
+
+if __name__ == "__main__":
+    main()
