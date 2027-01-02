@@ -204,6 +204,7 @@
   "org/gnome/terminal/legacy/schema-version": "uint32 3",
   "org/gnome/terminal/legacy/theme-variant": "'dark'",
   "org/gnome/Ptyxis/new-tab-position": "'next'",
+  "org/gnome/Ptyxis/restore-session": "false",
   "org/gtk/gtk4/settings/file-chooser/sort-directories-first": "true",
   "org/gtk/settings/file-chooser/sort-directories-first": "true",
   "org/gtk/settings/file-chooser/type-format": "'mime'",
