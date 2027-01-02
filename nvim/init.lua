@@ -162,6 +162,7 @@ require("lazy").setup({
 -- * comment.vim: Ctrl+/ toggles comments (gcc/gc)
 -- * fileline.vim: interpret 'filename[:line[:col]]' filenames
 -- * projectionist.vim: vim-projectionist config
+-- * securemodelines.vim: modelines limited to an allowlist of options
 -- * typos.vim: :W/:Wq for :w/:wq, 'langmap' for the Russian layout
 -- * vscode.vim: vscode-like key bindings
 -- * ui.vim: UI toggles (<leader>u*)
