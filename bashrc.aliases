@@ -148,3 +148,5 @@ dr-lab() {
 }
 
 unset -f __maybe_alias
+
+# vim: ft=bash

@@ -316,3 +316,5 @@ __bashrc_hooks_setup() {
 __BASHRC_EPILOGUE+="__bashrc_hooks_setup;"
 
 # }}}
+
+# vim: ft=bash
