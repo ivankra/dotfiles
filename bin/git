@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# Runs git in UTC, so that commits don't record the local timezone.
+
+# Prints the first NAME (default: this script's name) in PATH that isn't this script.
+find_shadowed_bin() {
+  local name=${1:-${0##*/}} path
+  while IFS= read -r path; do
+    [[ $path -ef $0 ]] || { echo "$path"; return; }
+  done < <(type -ap "$name")
+  echo "$name: no other $name found in PATH" >&2
+  return 127
+}
+
+bin=$(find_shadowed_bin) || exit
+export TZ=UTC
+exec "$bin" "$@"
