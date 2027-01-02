@@ -673,6 +673,35 @@ local function ll_filetype_menu()
     end,
     map = "Toggle Diagnostics",
   })
+  -- Treesitter highlighting in this buffer, where its parser loads
+  local buf = vim.api.nvim_get_current_buf()
+  local highlighter = vim.treesitter.highlighter.active[buf]
+  local lang = highlighter and highlighter.tree:lang() or vim.treesitter.language.get_lang(vim.bo.filetype)
+  if highlighter or (lang and select(2, pcall(vim.treesitter.get_parser, buf, lang, { error = false }))) then
+    table.insert(items, {
+      label = "Treesitter: " .. lang,
+      checked = highlighter ~= nil,
+      action = function()
+        if highlighter then
+          vim.treesitter.stop(buf)
+        else
+          vim.treesitter.start(buf, lang)
+        end
+      end,
+    })
+  end
+  -- Servers' semantic highlighting, drawn over treesitter's (this buffer)
+  local tokens = vim.lsp.semantic_tokens.is_enabled
+  if tokens and #vim.lsp.get_clients({ bufnr = 0, method = "textDocument/semanticTokens/full" }) > 0 then
+    local enabled = tokens({ bufnr = 0 })
+    table.insert(items, {
+      label = "Semantic tokens",
+      checked = enabled,
+      action = function()
+        vim.lsp.semantic_tokens.enable(not enabled, { bufnr = 0 })
+      end,
+    })
+  end
   table.insert(items, "-")
   if vim.fn.exists(":ConformInfo") == 2 then
     table.insert(items, {
