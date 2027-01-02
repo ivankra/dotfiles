@@ -121,6 +121,15 @@ endfunction
 cnoremap <expr> <C-V> getcmdtype() ==# '=' ? "\<C-R>\<C-R>\"" : "\<C-R>\<C-R>=substitute(getreg('\"'), '\\n$', '', '')\<CR>"
 
 " }}}
+" p over a selection: keep the clipboard, don't copy the replaced text {{{
+" Swapped with P, which copies it. Older ones: P copies too, nothing to swap
+
+if has('nvim-0.8') || (!has('nvim') && has('patch-8.2.4242'))
+  xnoremap p P
+  xnoremap P p
+endif
+
+" }}}
 " Ctrl+Up: scroll line up {{{
 
 nnoremap <C-Up> <C-Y>
@@ -145,33 +154,35 @@ nnoremap <A-PageDown> <C-F>
 inoremap <A-PageDown> <C-O><C-F>
 
 " }}}
-" Alt+Down: move line/block down {{{
-" silent!: on the last line the error would end the mapping before gi/gv.
-" <C-U>: a count would become a range for :m
-" Visual: <Esc> sets the '< '> marks for <Cmd>
+" Alt+Down / Alt+Up: move line/block down / up, [count] lines {{{
 
+" Moves lines first..last by delta, at most to the end/start of the file
+function! s:MoveLines(first, last, delta) abort
+  let l:dest = a:delta > 0 ? min([a:last + a:delta, line('$')]) : max([a:first - 1 + a:delta, 0])
+  silent! execute a:first . ',' . a:last . 'move' l:dest
+endfunction
+
+function! s:MoveSelection(delta) abort
+  execute "normal! \<Esc>"  | " sets the '< '> marks
+  call s:MoveLines(line("'<"), line("'>"), a:delta)
+  normal! gv
+endfunction
+
+" <C-U>: a count would become a range for :call
 if has('nvim') || has('patch-8.2.1978')
-  nnoremap <A-Down> <Cmd>silent! m .+1<CR>
-  inoremap <A-Down> <Cmd>silent! m .+1<CR>
-  xnoremap <A-Down> <Esc><Cmd>silent! '<,'>m '>+1<CR>gv
+  nnoremap <A-Down> <Cmd>call <SID>MoveLines(line('.'), line('.'), v:count1)<CR>
+  nnoremap <A-Up> <Cmd>call <SID>MoveLines(line('.'), line('.'), -v:count1)<CR>
+  inoremap <A-Down> <Cmd>call <SID>MoveLines(line('.'), line('.'), 1)<CR>
+  inoremap <A-Up> <Cmd>call <SID>MoveLines(line('.'), line('.'), -1)<CR>
+  xnoremap <A-Down> <Cmd>call <SID>MoveSelection(v:count1)<CR>
+  xnoremap <A-Up> <Cmd>call <SID>MoveSelection(-v:count1)<CR>
 else
-  nnoremap <silent> <A-Down> :<C-U>silent! m .+1<CR>
-  inoremap <silent> <A-Down> <Esc>:silent! m .+1<CR>gi
-  vnoremap <silent> <A-Down> :<C-U>silent! '<,'>m '>+1<CR>gv
-endif
-
-" }}}
-" Alt+Up: move line/block up {{{
-" Same as Alt+Down, for the first line
-
-if has('nvim') || has('patch-8.2.1978')
-  nnoremap <A-Up> <Cmd>silent! m .-2<CR>
-  inoremap <A-Up> <Cmd>silent! m .-2<CR>
-  xnoremap <A-Up> <Esc><Cmd>silent! '<,'>m '<-2<CR>gv
-else
-  nnoremap <silent> <A-Up> :<C-U>silent! m .-2<CR>
-  inoremap <silent> <A-Up> <Esc>:silent! m .-2<CR>gi
-  vnoremap <silent> <A-Up> :<C-U>silent! '<,'>m '<-2<CR>gv
+  nnoremap <silent> <A-Down> :<C-U>call <SID>MoveLines(line('.'), line('.'), v:count1)<CR>
+  nnoremap <silent> <A-Up> :<C-U>call <SID>MoveLines(line('.'), line('.'), -v:count1)<CR>
+  inoremap <silent> <A-Down> <Esc>:call <SID>MoveLines(line('.'), line('.'), 1)<CR>gi
+  inoremap <silent> <A-Up> <Esc>:call <SID>MoveLines(line('.'), line('.'), -1)<CR>gi
+  xnoremap <silent> <A-Down> :<C-U>call <SID>MoveSelection(v:count1)<CR>
+  xnoremap <silent> <A-Up> :<C-U>call <SID>MoveSelection(-v:count1)<CR>
 endif
 
 " }}}
@@ -257,11 +268,15 @@ function! s:SetupTermCtrlBS()
 endfunction
 
 " }}}
-" Ctrl+Delete: delete word forward (vscode/readline) {{{
+" Delete / Ctrl+Delete: delete char / word forward, without copying it {{{
+" nvim: <Del> is in nvim/plugin/keymaps.lua
 
-nnoremap <C-Del> dw
+if !has('nvim')
+  nnoremap <Del> "_x
+endif
+nnoremap <C-Del> "_dw
 " At end of line <C-O> moves onto the last char, so join the next line instead
-inoremap <expr> <C-Del> col('.') >= col('$') ? "\<Del>" : "\<C-O>dw"
+inoremap <expr> <C-Del> col('.') >= col('$') ? "\<Del>" : "\<C-O>\"_dw"
 " ex mode: no direct equivalent
 
 " }}}

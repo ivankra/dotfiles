@@ -5,6 +5,7 @@ vim.opt.diffopt:append("algorithm:histogram")  -- Diffs that follow moved/repeat
 vim.opt.fileencodings = "ucs-bom,utf-8,cp1251"  -- Encodings to try when opening a file, as vimrc (default ends in latin1)
 vim.opt.fillchars = { eob = " " }       -- Don't show ~ for non-existing lines in a buffer
 vim.opt.foldmethod = "marker"           -- Default folding method: {{{ and }}} markers
+vim.opt.formatoptions:append("n")       -- Recognize numbered lists when formatting (gq/gw, auto-wrap)
 -- Note: deprecated (flips plugins' :s///g), but no plugin used here runs :s
 vim.opt.gdefault = true                 -- Enable /g flag by default for search & replace (flip its on/off status)
 vim.opt.ignorecase = true               -- Case-insensitive search by default (add \C to pattern to override)
@@ -68,6 +69,9 @@ end
 -- Border for floating windows that don't set their own
 if vim.fn.has("nvim-0.11") == 1 then
   vim.opt.winborder = "rounded"
+end
+if vim.fn.exists("+pumborder") == 1 then
+  vim.opt.pumborder = "rounded"
 end
 
 -- vim.uv is 0.10+, older nvim only has vim.loop (same libuv module). Lua code
@@ -158,14 +162,14 @@ require("lazy").setup({
 })
 
 -- Autoloaded vim plugins in ~/.config/nvim/plugin/ (shared with vim):
--- * chmod.vim: chmod a+rx files that become scripts (new, or shebang added)
+-- * chmod.vim: chmod +rx files that become scripts (new, or shebang added)
 -- * comment.vim: Ctrl+/ toggles comments (gcc/gc)
 -- * fileline.vim: interpret 'filename[:line[:col]]' filenames
 -- * projectionist.vim: vim-projectionist config
 -- * securemodelines.vim: modelines limited to an allowlist of options
 -- * typos.vim: :W/:Wq for :w/:wq, 'langmap' for the Russian layout
--- * vscode.vim: vscode-like key bindings
 -- * ui.vim: UI toggles (<leader>u*)
+-- * vscode.vim: vscode-like key bindings
 --
 -- Autoloaded lua plugins in ~/.config/nvim/plugin/:
 -- * autocmds.lua: autocommands (reload changed files, restore cursor, ...)

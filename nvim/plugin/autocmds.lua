@@ -228,7 +228,7 @@ vim.api.nvim_create_autocmd("FileType", {
 -- No swap/undo files for temp files: sops, pass etc. decrypt secrets there {{{
 -- Started on one (an $EDITOR session): no shada either, it would keep registers.
 
-local temp_patterns = { "/tmp/*", "/dev/shm/*", "/run/user/*" }
+local temp_patterns = { "/tmp/*", "/var/tmp/*", "/dev/shm/*", "/run/user/*" } -- /var/tmp: sudoedit
 if vim.env.TMPDIR and vim.env.TMPDIR ~= "" then
   table.insert(temp_patterns, vim.fs.normalize(vim.env.TMPDIR) .. "/*")
 end
@@ -336,16 +336,60 @@ vim.api.nvim_create_autocmd("ModeChanged", {
 
 --- }}}
 
--- Treesitter highlighting for languages whose parsers ship with nvim {{{
+-- Treesitter highlighting for every filetype with a parser {{{
 
 if vim.fn.has("nvim-0.10") == 1 then
   vim.api.nvim_create_autocmd("FileType", {
-    group = vim.api.nvim_create_augroup("BundledTreesitter", { clear = true }),
-    pattern = { "c", "lua", "vim", "markdown", "query" }, -- help: nvim's own ftplugin
+    group = vim.api.nvim_create_augroup("dotfiles_treesitter", { clear = true }),
     callback = function(ev)
-      pcall(vim.treesitter.start, ev.buf) -- no-op if this build lacks the parser
+      if ev.match == "help" then -- nvim's own ftplugin
+        return
+      end
+      local function start()
+        if not vim.api.nvim_buf_is_valid(ev.buf) or vim.bo[ev.buf].filetype ~= ev.match then
+          return
+        end
+        -- No parser: turn off the previous filetype's
+        if not pcall(vim.treesitter.start, ev.buf) and vim.treesitter.highlighter.active[ev.buf] then
+          vim.treesitter.stop(ev.buf)
+        end
+      end
+      -- Not right away: the modeline, read next, may set another filetype.
+      -- Only the last one starts
+      if vim.v.vim_did_enter == 1 then
+        vim.schedule(start)
+      else -- at startup, scheduled is after the first redraw: flickers
+        vim.api.nvim_create_autocmd("VimEnter", { once = true, callback = start })
+      end
     end,
   })
+end
+
+--- }}}
+
+-- wildtrigger: command-line completion as you type (:h cmdline-autocompletion) {{{
+
+if vim.fn.exists("*wildtrigger") == 1 then
+  vim.opt.wildmode = "noselect:lastused,full"
+  vim.opt.wildoptions:append("fuzzy")
+  vim.api.nvim_create_autocmd("CmdlineChanged", {
+    group = vim.api.nvim_create_augroup("dotfiles_wildtrigger", { clear = true }),
+    pattern = { ":", "/", "?" },
+    callback = function()
+      -- Only complete args automatically, not commands names (<Tab> still does)
+      if vim.fn.getcmdcompltype() ~= "command" then
+        vim.fn.wildtrigger()
+      else
+        vim.cmd.redraw() -- clear a leftover menu after <BS> into the name
+      end
+    end,
+  })
+  -- Up/Down: history, not the menu
+  for _, key in ipairs({ "<Up>", "<Down>" }) do
+    vim.keymap.set("c", key, function()
+      return vim.fn.wildmenumode() == 1 and "<C-E>" .. key or key
+    end, { expr = true })
+  end
 end
 
 --- }}}

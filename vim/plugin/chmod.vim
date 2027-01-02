@@ -1,4 +1,4 @@
-" Auto chmod a+rx a file when a write makes it a script: the written text
+" Auto chmod +rx a file when a write makes it a script: the written text
 " starts with a shebang and the file is new or had no shebang when opened
 " (or last written). An existing script stays as is, e.g. after chmod -x.
 
@@ -29,6 +29,7 @@ function! s:ChmodShebang(file) abort
     return
   endif
   " Not setfperm(): it only knows the 9 rwx bits and would clear
-  " setuid/setgid/sticky. Symbolic chmod only adds the r and x bits.
-  silent! call system('chmod a+rx ' . shellescape(a:file))
+  " setuid/setgid/sticky. Symbolic chmod only adds the r and x bits,
+  " and without a (all) only those the umask allows.
+  silent! call system('chmod +rx ' . shellescape(a:file))
 endfunction

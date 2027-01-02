@@ -66,14 +66,22 @@ fun! <SID>DoOne(item) abort
     endif
 endfun
 
+" Local change: ft= before the other items. It runs the ftplugin and re-applies
+" .editorconfig (nvim/plugin/autocmds.lua), which would override e.g. an sw=
+" before it.
+fun! <SID>FiletypeFirst(items) abort
+    let l:ft = '^\%(ft\|filetype\)='
+    return filter(copy(a:items), 'v:val =~# l:ft') + filter(copy(a:items), 'v:val !~# l:ft')
+endfun
+
 fun! <SID>DoNoSetModeline(line) abort
-    for l:item in split(a:line, '[ \t:]')
+    for l:item in <SID>FiletypeFirst(split(a:line, '[ \t:]'))
         call <SID>DoOne(l:item)
     endfor
 endfun
 
 fun! <SID>DoSetModeline(line) abort
-    for l:item in split(a:line)
+    for l:item in <SID>FiletypeFirst(split(a:line))
         call <SID>DoOne(l:item)
     endfor
 endfun
@@ -142,6 +150,11 @@ endfun
 
 aug SecureModeLines
     au!
-    au BufRead,StdinReadPost * :call <SID>DoModelines()
+    " Local change: registered on BufReadPre, to run after the other BufReadPost
+    " autocmds: nvim's editorconfig and guess-indent.nvim would override the
+    " modeline's indent settings (built-in modelines are applied last too)
+    au BufReadPre * au! SecureModeLines BufReadPost <buffer>
+    au BufReadPre * au SecureModeLines BufReadPost <buffer> ++once call SecureModelines_DoModelines()
+    au StdinReadPost * call SecureModelines_DoModelines()
 aug END
 

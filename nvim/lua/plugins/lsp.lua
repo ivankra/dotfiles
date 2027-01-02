@@ -7,8 +7,10 @@
 --
 -- Keys in buffers with a server. Built in, so not mapped here:
 --   K hover, grn rename, gra code action, grr references, gri implementation,
---   grt type definition (0.12), gO document symbols, <C-s> signature help
---   (insert mode), [d ]d next/prev diagnostic, <C-]> definition (tagfunc).
+--   grt type definition (0.12), gO document symbols, [d ]d next/prev
+--   diagnostic, <C-]> definition (tagfunc).
+-- Signature help (insert mode): <C-k>, blink.lua. Not nvim's <C-s>: vscode.vim
+--   maps it to save.
 -- Added below: gd definition, gD declaration, <leader>uh toggle inlay hints,
 --   and VS Code keys F2 rename, F12 definition, Shift+F12 references,
 --   Ctrl+. code action.
@@ -18,22 +20,31 @@
 -- submodule not checked out), nvim's own: the popup opens after the server's
 -- trigger characters (`.`, `->`, ...), anytime with Ctrl+X Ctrl+O.
 
--- { lspconfig name, executable }
+-- TypeScript 7+: its tsc is the native compiler, with a language server
+local function ts_native()
+  local bin = vim.uv.fs_realpath(vim.fn.exepath("tsc"))
+  local pkg = bin and vim.fs.find("package.json", { path = vim.fs.dirname(bin), upward = true })[1]
+  local ok, info = pcall(vim.json.decode, pkg and table.concat(vim.fn.readfile(pkg), "\n") or "")
+  return ok and info.name == "typescript" and (tonumber(tostring(info.version):match("^%d+")) or 0) >= 7
+end
+
+-- { lspconfig name, executable, [check] }
 -- stylua: ignore
 local servers = {
   { "clangd", "clangd" },                         -- C/C++
-  { "lua_ls", "lua-language-server" },
+  { "lua_ls", "lua-language-server" },            -- Lua
   { "basedpyright", "basedpyright-langserver" },  -- Python types (pyright fork)
   { "pyright", "pyright-langserver" },            -- Python types, if no basedpyright
   { "ruff", "ruff" },                             -- Python lint + format
   { "bashls", "bash-language-server" },
   { "rust_analyzer", "rust-analyzer" },
   { "gopls", "gopls" },
-  { "ts_ls", "typescript-language-server" },      -- JavaScript/TypeScript
+  { "tsc", "tsc", ts_native },                    -- JavaScript/TypeScript, TypeScript 7+
+  { "ts_ls", "typescript-language-server" },      -- JavaScript/TypeScript, if no tsc
   { "jsonnet_ls", "jsonnet-language-server" },
 }
 -- Servers to skip when another one is enabled
-local skip_if = { pyright = "basedpyright" }
+local skip_if = { pyright = "basedpyright", ts_ls = "tsc" }
 
 -- Enable the servers found on $PATH, those not enabled yet: at startup, and
 -- by :LspRescan after installing one. Returns the names newly enabled.
@@ -41,8 +52,8 @@ local enabled = {}
 local function enable_installed()
   local new = {}
   for _, server in ipairs(servers) do
-    local name, exe = server[1], server[2]
-    if not enabled[name] and vim.fn.executable(exe) == 1 and not enabled[skip_if[name]] then
+    local name, exe, check = server[1], server[2], server[3]
+    if not enabled[name] and vim.fn.executable(exe) == 1 and not enabled[skip_if[name]] and (not check or check()) then
       vim.lsp.enable(name)
       enabled[name] = true
       table.insert(new, name)
@@ -127,6 +138,15 @@ return {
       -- TypeScript would download @types packages from the npm registry for
       -- JavaScript projects ("automatic type acquisition").
       vim.lsp.config("ts_ls", { init_options = { disableAutomaticTypingAcquisition = true } })
+      -- tsc (TypeScript 7+) ignores that one, it asks for VS Code's settings
+      vim.lsp.config("tsc", {
+        settings = { ["js/ts"] = { tsserver = { automaticTypeAcquisition = { enabled = false } } } },
+      })
+      -- Its cargo would download missing crates. Offline, they're unresolved
+      -- until fetched in a terminal (cargo build/fetch), then :lsp restart (0.12).
+      vim.lsp.config("rust_analyzer", {
+        settings = { ["rust-analyzer"] = { cargo = { extraEnv = { CARGO_NET_OFFLINE = "true" } } } },
+      })
       -- Off by default; would send shell code to explainshell.com on hover.
       vim.lsp.config("bashls", { settings = { bashIde = { explainshellEndpoint = "" } } })
 

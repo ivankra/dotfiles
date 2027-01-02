@@ -52,7 +52,7 @@ return {
         prebuilt_binaries = { download = vim.g.in_container },
       },
       cmdline = {
-        -- 0.12+: nvim's own (autocmds.lua, wildtrigger)
+        -- 0.12+: use nvim's own wildtrigger (in autocmds.lua)
         enabled = vim.fn.exists("*wildtrigger") == 0
       },
       keymap = {
@@ -122,8 +122,6 @@ return {
         },
       },
       completion = {
-        -- Nothing preselected: Enter is a new line. Ghost text previews the
-        -- first item, <C-y> inserts it.
         list = { selection = { preselect = false } },
         ghost_text = { enabled = true, show_without_selection = true },
         documentation = { auto_show = true, auto_show_delay_ms = 200 },

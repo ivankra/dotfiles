@@ -12,9 +12,10 @@ let g:ui_vim_loaded = 1
 " falls back to these when its menu is closed.
 " Normal and Visual only: after an operator gj/gk are characterwise, so
 " d<Down> would delete to the next screen row instead of two whole lines.
+" With a count, real lines: 5<Down> is 5j, as relative line numbers show.
 for s:mode in ['n', 'x']
-  execute s:mode . "noremap <silent> <expr> <Up>   &wrap && &buftype ==# '' ? 'gk' : '<Up>'"
-  execute s:mode . "noremap <silent> <expr> <Down> &wrap && &buftype ==# '' ? 'gj' : '<Down>'"
+  execute s:mode . "noremap <silent> <expr> <Up>   v:count == 0 && &wrap && &buftype ==# '' ? 'gk' : '<Up>'"
+  execute s:mode . "noremap <silent> <expr> <Down> v:count == 0 && &wrap && &buftype ==# '' ? 'gj' : '<Down>'"
   execute s:mode . "noremap <silent> <expr> <End>  &wrap && &buftype ==# '' ? 'g<End>' : '<End>'"
 endfor
 unlet s:mode

@@ -4,8 +4,16 @@
 vim.keymap.set("n", "<C-h>", "<C-w><C-h>", { desc = "Go to left window" })
 vim.keymap.set("n", "<C-j>", "<C-w><C-j>", { desc = "Go to lower window" })
 vim.keymap.set("n", "<C-k>", "<C-w><C-k>", { desc = "Go to upper window" })
--- Also what the default <C-l> does: clear search highlight, update diffs
-vim.keymap.set("n", "<C-l>", "<Cmd>nohlsearch|diffupdate|redraw!<CR><C-w>l", { desc = "Go to right window + redraw" })
+-- nvim 0.13+ built-in multicursor (Q, <C-LeftMouse>, zq): its cursors are
+-- extmarks in this namespace, and the default <C-l> clears them
+local function clear_multicursor()
+  vim.api.nvim_buf_clear_namespace(0, vim.api.nvim_create_namespace("nvim.multicursor"), 0, -1)
+end
+-- Also what the default <C-l> does: clear search highlight and multicursors, update diffs
+vim.keymap.set("n", "<C-l>", function()
+  clear_multicursor()
+  return "<Cmd>nohlsearch|diffupdate|redraw!<CR><C-w>l"
+end, { expr = true, desc = "Go to right window + redraw" })
 vim.keymap.set("n", "<S-Left>", "<C-w><C-h>", { desc = "Go to left window" })
 vim.keymap.set("n", "<S-Down>", "<C-w><C-j>", { desc = "Go to lower window" })
 vim.keymap.set("n", "<S-Up>", "<C-w><C-k>", { desc = "Go to upper window" })
@@ -23,10 +31,11 @@ vim.keymap.set("n", "<leader>bb", "<cmd>e #<cr>", { desc = "Switch to other buff
 
 -- Add comment below/above: gco/gcO {{{
 -- Opens a line, comments a placeholder x with the built-in gcc (0.10+), then
--- deletes the x, staying in insert mode after the comment marker
+-- deletes the x, staying in insert mode after the comment marker. "_: without
+-- copying the empty line to the clipboard
 if vim.fn.has("nvim-0.10") == 1 then
-  vim.keymap.set("n", "gco", "o<esc>Vcx<esc><cmd>normal gcc<cr>fxa<bs>", { desc = "Add comment below" })
-  vim.keymap.set("n", "gcO", "O<esc>Vcx<esc><cmd>normal gcc<cr>fxa<bs>", { desc = "Add comment above" })
+  vim.keymap.set("n", "gco", 'o<esc>V"_cx<esc><cmd>normal gcc<cr>fxa<bs>', { desc = "Add comment below" })
+  vim.keymap.set("n", "gcO", 'O<esc>V"_cx<esc><cmd>normal gcc<cr>fxa<bs>', { desc = "Add comment above" })
 end
 --- }}}
 
@@ -92,8 +101,18 @@ vim.keymap.set({ "x", "o" }, "n", "'Nn'[v:searchforward]", { expr = true, desc =
 vim.keymap.set("n", "N", "'nN'[v:searchforward].'zv'", { expr = true, desc = "Prev search result" })
 vim.keymap.set({ "x", "o" }, "N", "'nN'[v:searchforward]", { expr = true, desc = "Prev search result" })
 
--- Clear search highlight: Esc
-vim.keymap.set("n", "<Esc>", "<cmd>nohlsearch<CR>", { desc = "Clear search highlight" })
+-- Clear search highlight and multicursors: Esc
+vim.keymap.set("n", "<Esc>", function()
+  clear_multicursor()
+  return "<Cmd>nohlsearch<CR>"
+end, { expr = true, desc = "Clear search highlight + multicursors" })
+
+-- Consecutive <Del> presses: one undo step, without copying ("_).
+-- Not with a count: <Cmd>undojoin would drop it
+vim.keymap.set("n", "<Del>", function()
+  local join = vim.v.count == 0 and vim.b.del_tick == vim.b.changedtick and "<Cmd>undojoin<CR>" or ""
+  return join .. '"_x' .. "<Cmd>let b:del_tick = b:changedtick<CR>"
+end, { expr = true })
 
 -- Current file's directory: <leader>cd
 vim.keymap.set("n", "<leader>cd", "<Cmd>cd %:p:h<CR>", { desc = "Change to current file's directory" })

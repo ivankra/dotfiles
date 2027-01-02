@@ -4,6 +4,7 @@ silent! source $VIMRUNTIME/defaults.vim
 set autoread                            " Automatically re-read files changed outside of vim
 set belloff=all                         " No beeps or flashes
 set confirm                             " Confirm to save when closing a modified buffer instead of error
+silent! set diffopt+=algorithm:histogram " Diffs that follow moved/repeated lines better than myers (8.1.0360+)
 set encoding=utf-8                      " Use utf-8 to represent text internally in vim
 set fileencodings=ucs-bom,utf-8,cp1251  " List of encodings to check when opening an existing file
 set foldmethod=marker                   " Folds are defined by triple curly brace markers
@@ -18,6 +19,7 @@ set mouse=                              " No mouse in terminal Vim (defaults.vim
 set noswapfile viminfo=""               " Don't create any kind of temporary files
 set pumheight=10                        " Limit popup menu's height
 set sidescroll=1                        " Scroll horizontally by one column (nowrap), not half a screen
+set sidescrolloff=8                     " Keep 8 columns left/right of the cursor (with nowrap)
 set smartcase                           " Case-sensitive search if pattern contains uppercase characters
 set splitbelow                          " Put new split window below
 set splitright                          " Put new vertically split window to the right
