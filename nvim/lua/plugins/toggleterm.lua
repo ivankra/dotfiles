@@ -63,7 +63,7 @@ return {
   {
     "akinsho/toggleterm.nvim",
     dev = true,
-    -- <C-Space> not in insert mode or on the : line: blink.cmp's (init.lua).
+    -- <C-Space> not in insert mode or on the : line: blink.cmp's (blink.lua).
     -- Terminals that send <C-`> as <C-Space> (NUL), like gnome-terminal and
     -- ptyxis, toggle with Ctrl+` there too.
     cmd = { "ToggleTerm", "TermExec", "TermNew", "Lazygit" },

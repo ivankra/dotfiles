@@ -14,7 +14,7 @@
 --   Ctrl+. code action.
 -- Formatting (<leader>cf, gq): conform.nvim in conform.lua, which falls back to the server.
 --
--- Completion: blink.cmp (init.lua). Without it (nvim 0.10, or its
+-- Completion: blink.cmp (blink.lua). Without it (nvim 0.10, or its
 -- submodule not checked out), nvim's own: the popup opens after the server's
 -- trigger characters (`.`, `->`, ...), anytime with Ctrl+X Ctrl+O.
 
@@ -85,7 +85,7 @@ local function on_attach(ev)
   end
 
   -- vim.g.lsp_builtin_completion = false: a completion plugin is used
-  -- (blink.cmp, init.lua)
+  -- (blink.cmp, blink.lua)
   if vim.g.lsp_builtin_completion ~= false and client:supports_method("textDocument/completion") then
     -- Not 0.12's 'autocomplete' (popup as you type): its 'autocompletedelay'
     -- doesn't work with the LSP source, it only delays drawing what you
