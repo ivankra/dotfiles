@@ -20,6 +20,9 @@
 	path = modules/csvview.nvim
 	url = https://github.com/hat0uma/csvview.nvim
 	ignore = untracked
+[submodule "modules/diffview-plus.nvim"]
+	path = modules/diffview-plus.nvim
+	url = https://github.com/dlyongemallo/diffview-plus.nvim.git
 [submodule "modules/diffview.nvim"]
 	path = modules/diffview.nvim
 	url = https://github.com/sindrets/diffview.nvim.git
@@ -63,6 +66,9 @@
 [submodule "modules/mini.nvim"]
 	path = modules/mini.nvim
 	url = https://github.com/nvim-mini/mini.nvim.git
+[submodule "modules/nerdtree"]
+	path = modules/nerdtree
+	url = https://github.com/preservim/nerdtree.git
 [submodule "modules/nvim-colorizer.lua"]
 	path = modules/nvim-colorizer.lua
 	url = https://github.com/catgoose/nvim-colorizer.lua.git
@@ -90,6 +96,12 @@
 	path = modules/render-markdown.nvim
 	url = https://github.com/meanderingprogrammer/render-markdown.nvim
 	ignore = untracked
+[submodule "modules/smart-splits-backend-tmux"]
+	path = modules/smart-splits-backend-tmux
+	url = https://github.com/smart-splits-nvim/backend-tmux.git
+[submodule "modules/smart-splits.nvim"]
+	path = modules/smart-splits.nvim
+	url = https://github.com/smart-splits-nvim/smart-splits.nvim
 [submodule "modules/sonokai"]
 	path = modules/sonokai
 	url = https://github.com/sainnhe/sonokai.git
@@ -113,6 +125,9 @@
 [submodule "modules/trouble.nvim"]
 	path = modules/trouble.nvim
 	url = https://github.com/folke/trouble.nvim.git
+[submodule "modules/vim-airline"]
+	path = modules/vim-airline
+	url = https://github.com/vim-airline/vim-airline.git
 [submodule "modules/vim-beancount"]
 	path = modules/vim-beancount
 	url = https://github.com/nathangrigg/vim-beancount.git
@@ -132,15 +147,3 @@
 [submodule "modules/x11docker"]
 	path = modules/x11docker
 	url = https://github.com/mviereck/x11docker.git
-[submodule "modules/vim-airline"]
-	path = modules/vim-airline
-	url = https://github.com/vim-airline/vim-airline.git
-[submodule "modules/nerdtree"]
-	path = modules/nerdtree
-	url = https://github.com/preservim/nerdtree.git
-[submodule "modules/smart-splits.nvim"]
-	path = modules/smart-splits.nvim
-	url = https://github.com/smart-splits-nvim/smart-splits.nvim
-[submodule "modules/smart-splits-backend-tmux"]
-	path = modules/smart-splits-backend-tmux
-	url = https://github.com/smart-splits-nvim/backend-tmux.git

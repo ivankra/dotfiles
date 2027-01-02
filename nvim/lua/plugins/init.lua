@@ -322,7 +322,7 @@ return {
   -- Diff and history views in a tab: changed files beside the diff.
   -- q or the key again closes.
   {
-    "sindrets/diffview.nvim",
+    "dlyongemallo/diffview-plus.nvim",
     dev = true,
     cmd = { "DiffviewOpen", "DiffviewFileHistory", "DiffviewClose" },
     keys = function()
