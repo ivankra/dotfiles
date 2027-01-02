@@ -11,4 +11,5 @@ demuxer-readahead-secs=300
 demuxer-thread=yes
 loop-file=inf
 volume-max=200
+vo=gpu
 EOF
