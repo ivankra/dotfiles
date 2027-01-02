@@ -6,6 +6,9 @@ font-size = 14
 # Option keys send Alt (Meta) for shell/nvim shortcuts, not ∑-style characters
 macos-option-as-alt = true
 
+# Don't restore windows, tabs and splits on startup
+window-save-state = never
+
 # Extra key bindings for USB PC layout keyboards
 # performable: passes the key to the app when nothing to do
 
@@ -45,3 +48,5 @@ keybind = ctrl+shift+enter=toggle_split_zoom
 keybind = ctrl+shift+p=toggle_command_palette
 keybind = ctrl+shift+i=inspector:toggle
 #keybind = ctrl+shift+j=write_screen_file:paste,plain
+
+# vim: ft=ghostty
